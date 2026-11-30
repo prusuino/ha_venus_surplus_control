@@ -125,7 +125,7 @@ The card file is served by the integration. Registering it as a Lovelace resourc
 | URL | `/venus_surplus_files/venus-surplus-card.js` |
 | Resource type | JavaScript module |
 
-Then reload the page (Ctrl/Cmd+Shift+R). The card appears in the card picker as **Venus Surplus**. Point it at the **Target mode** sensor; it finds the Venus entities of your setup by itself.
+Then reload the page (Ctrl/Cmd+Shift+R). The card appears in the card picker as **Venus Surplus**. Point it at the **Target mode** sensor; it finds the Venus entities of your setup by itself. Since this version the browser checks the card file on every page load, so a new version arrives on its own after an update; an existing resource entry with `?v=…` keeps working.
 
 ```yaml
 type: custom:venus-surplus-card
