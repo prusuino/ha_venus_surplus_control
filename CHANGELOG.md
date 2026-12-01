@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 — 2026-12-01
 
 - **Quality scale: Gold.** The integration now meets the Gold rules of the Home Assistant integration quality scale (before: Silver). The last open rules were the icons, which now all come from `icons.json` instead of the code (the same icons as before), and entities that few people need being disabled by default. Nothing changes in how the controller decides or in what it sends to the Venus.
 - **Two diagnostic sensors start disabled on a new installation:** *Watchdog restores* (every restore is also a logbook line, and the total is in the diagnostics download) and *Learned night load* (for information only, no decision depends on it). Enable them on the device page if you want them. **Existing installations keep them enabled**; entity ids, unique ids, names, values and history are unchanged. Everything you need to operate and to watch the control is enabled as before, *Dry-run commands* and *Control quality* included.
