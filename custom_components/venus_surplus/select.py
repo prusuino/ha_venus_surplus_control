@@ -23,7 +23,6 @@ class ReactionSelect(VenusEntity, SelectEntity):
     """Calm, normal or fast: the surplus is averaged over 5, 3 or 1 minute."""
 
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:speedometer"
     _attr_options = list(REACTION_MINUTES)
 
     def __init__(self, c: VenusController) -> None:

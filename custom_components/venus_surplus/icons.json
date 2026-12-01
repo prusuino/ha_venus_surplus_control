@@ -10,6 +10,112 @@
           "no_data": "mdi:help-circle-outline",
           "paused": "mdi:hand-back-right"
         }
+      },
+      "reason": {
+        "default": "mdi:comment-question-outline"
+      },
+      "last_decision": {
+        "default": "mdi:text-box-outline"
+      },
+      "night_load": {
+        "default": "mdi:home-clock-outline"
+      },
+      "control_quality": {
+        "default": "mdi:chart-bell-curve"
+      },
+      "watchdog_restores": {
+        "default": "mdi:counter"
+      },
+      "dry_run_commands": {
+        "default": "mdi:counter"
+      }
+    },
+    "binary_sensor": {
+      "venus_first": {
+        "default": "mdi:battery-arrow-up"
+      },
+      "parallel_charging_allowed": {
+        "default": "mdi:battery-plus-variant"
+      },
+      "cross_charging_blocked": {
+        "default": "mdi:swap-horizontal-circle-outline"
+      },
+      "charging": {
+        "default": "mdi:battery-charging"
+      },
+      "discharging": {
+        "default": "mdi:battery-arrow-down"
+      },
+      "discharging_to_target": {
+        "default": "mdi:target"
+      }
+    },
+    "button": {
+      "manual_charge": {
+        "default": "mdi:battery-charging-high"
+      },
+      "manual_discharge": {
+        "default": "mdi:battery-arrow-down"
+      },
+      "discharge_to_target": {
+        "default": "mdi:battery-arrow-down-outline"
+      },
+      "manual_stop": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "back_to_auto": {
+        "default": "mdi:autorenew"
+      }
+    },
+    "number": {
+      "discharge_cap_w": {
+        "default": "mdi:battery-arrow-down-outline"
+      },
+      "target_soc": {
+        "default": "mdi:battery-arrow-down"
+      },
+      "discharge_min_w": {
+        "default": "mdi:battery-arrow-down"
+      },
+      "charge_start_w": {
+        "default": "mdi:battery-charging-low"
+      },
+      "rest_start_w": {
+        "default": "mdi:weather-partly-cloudy"
+      },
+      "charge_reserve_w": {
+        "default": "mdi:battery-arrow-up-outline"
+      },
+      "export_guard_w": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "primary_first_soc": {
+        "default": "mdi:battery-sync"
+      },
+      "first_forecast_kwh": {
+        "default": "mdi:weather-sunny"
+      },
+      "primary_capacity_kwh": {
+        "default": "mdi:battery-high"
+      },
+      "venus_capacity_kwh": {
+        "default": "mdi:battery"
+      },
+      "house_base_load_kw": {
+        "default": "mdi:home-lightning-bolt"
+      }
+    },
+    "select": {
+      "reaction": {
+        "default": "mdi:speedometer"
+      }
+    },
+    "switch": {
+      "manual_override": {
+        "default": "mdi:hand-back-right"
+      },
+      "dry_run": {
+        "default": "mdi:test-tube"
       }
     }
   }

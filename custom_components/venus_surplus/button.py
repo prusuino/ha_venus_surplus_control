@@ -18,20 +18,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     c: VenusController = entry.runtime_data
     async_add_entities(
         [
-            ManualButton(c, "manual_charge", "charge", "mdi:battery-charging-high"),
-            ManualButton(c, "manual_discharge", "discharge", "mdi:battery-arrow-down"),
+            ManualButton(c, "manual_charge", "charge"),
+            ManualButton(c, "manual_discharge", "discharge"),
             TargetButton(c),
-            ManualButton(c, "manual_stop", "stop", "mdi:stop-circle-outline"),
-            ManualButton(c, "back_to_auto", "auto", "mdi:autorenew"),
+            ManualButton(c, "manual_stop", "stop"),
+            ManualButton(c, "back_to_auto", "auto"),
         ]
     )
 
 
 class ManualButton(VenusEntity, ButtonEntity):
-    def __init__(self, c: VenusController, key: str, action: str, icon: str) -> None:
+    def __init__(self, c: VenusController, key: str, action: str) -> None:
         super().__init__(c, key)
         self._action = action
-        self._attr_icon = icon
 
     async def async_press(self) -> None:
         await self.controller.async_manual(self._action)
@@ -39,8 +38,6 @@ class ManualButton(VenusEntity, ButtonEntity):
 
 class TargetButton(VenusEntity, ButtonEntity):
     """Discharge until the Venus is at `number.<name>_target_soc`."""
-
-    _attr_icon = "mdi:battery-arrow-down-outline"
 
     def __init__(self, c: VenusController) -> None:
         super().__init__(c, "discharge_to_target")

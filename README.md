@@ -7,7 +7,7 @@
 [![Validate](https://github.com/prusuino/ha_venus_surplus_control/actions/workflows/validate.yml/badge.svg)](https://github.com/prusuino/ha_venus_surplus_control/actions/workflows/validate.yml)
 [![Tests](https://github.com/prusuino/ha_venus_surplus_control/actions/workflows/tests.yml/badge.svg)](https://github.com/prusuino/ha_venus_surplus_control/actions/workflows/tests.yml)
 [![Home Assistant](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fprusuino%2Fha_venus_surplus_control%2Fmain%2Fhacs.json&query=%24.homeassistant&label=Home%20Assistant&suffix=%2B&color=41BDF5)](https://www.home-assistant.io/)
-[![Quality scale](https://img.shields.io/badge/Quality%20Scale-Silver-c0c0c0.svg)](https://developers.home-assistant.io/docs/core/integration-quality-scale/)
+[![Quality scale](https://img.shields.io/badge/Quality%20Scale-Gold-d4af37.svg)](https://developers.home-assistant.io/docs/core/integration-quality-scale/)
 [![Downloads](https://img.shields.io/github/downloads/prusuino/ha_venus_surplus_control/total?label=Downloads&color=brightgreen)](https://github.com/prusuino/ha_venus_surplus_control/releases)
 <a href="https://www.buymeacoffee.com/prusuino"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="20"></a>
 
@@ -87,13 +87,14 @@ If you have a first battery but switch it off now and then, keep its sensors and
 | `sensor.<name>_surplus_mean`, `…_surplus_without_venus_mean` | what the controller decides on |
 | `sensor.<name>_charge_headroom`, `…_house_demand` | surplus minus the charging buffer; grid import corrected for the Venus |
 | `sensor.<name>_charge_command`, `…_discharge_command` | the last commanded power |
-| `sensor.<name>_watchdog_restores`, `…_dry_run_commands` | counters |
+| `sensor.<name>_dry_run_commands` | counter: the commands the controller would have sent during the dry run |
+| `sensor.<name>_watchdog_restores` | counter: how often the RS485 watchdog had to restore the control mode or the last command. **Disabled by default**; every restore is also a logbook line, and the total is in the diagnostics download |
 | `binary_sensor.<name>_charging`, `…_discharging`, `…_venus_first`, `…_parallel_charging_allowed`, `…_cross_charging_block`, `…_discharging_to_target_soc` | states for your automations |
 | `switch.<name>_manual_override` | pauses the controller |
 | `switch.<name>_dry_run` | decide and log only |
 | number **Maximum discharge power** | ceiling for the discharge power; its maximum is the device limit or the feed-in limit |
 | number **Minimum discharge power** | smallest discharge command. 0 (default) = automatic, which is 100 W. 100–500 W to set it yourself |
-| `sensor.<name>_learned_night_load` | diagnostic: what the house typically draws at night, learned by the controller from the last seven nights |
+| `sensor.<name>_learned_night_load` | diagnostic: what the house typically draws at night, learned by the controller from the last seven nights. For information only, no decision depends on it. **Disabled by default** |
 | `sensor.<name>_control_quality` | diagnostic: *Stable*, *Changing mode often* (six or more changes between charging, discharging and standby within 30 minutes), *Venus does less than commanded* (under 70 % of a standing command for six ticks), with the reason where it is known while charging: *Cells cold* (below 20 °C), *Cells warm* (from 40 °C) or *Nearly full* (from 90 %) – in each of them the battery management of the Venus cuts the charge current, see [Why the Venus charges less than commanded](#why-the-venus-charges-less-than-commanded), *Venus does not respond* (nothing at all for six ticks), *Collecting data*, *Paused*. Attributes: the mode changes in the window, the share of the command the Venus follows, the cell temperatures if known, and what the controller has learned about the reporting of the surplus sensor. It changes no decision; in dry run only the mode changes are judged |
 | number **Manual discharge target SoC** | where the button **Manual discharge to target SoC** stops (12–100 %, default 50). Only for that button: the automatic control always discharges down to 12 %, and it has nothing to do with charging |
 | number **Parallel charging on forecast from surplus of** | surplus the remaining-forecast rule asks for before the Venus may charge in parallel (default 2500 W, 500–5000 W). Lower it for a small PV system |
@@ -107,6 +108,8 @@ If you have a first battery but switch it off now and then, keep its sensors and
 | `button.<name>_manual_charge`, `…_manual_discharge`, `…_manual_discharge_to_target_soc`, `…_manual_stop`, `…_back_to_auto` | manual control |
 
 The two numbers at the top and the buttons are under **Controls** on the device page, the others under **Configuration**. Entity IDs follow these names (`number.<name>_maximum_discharge_power`, `select.<name>_reaction`, …); entries set up before 0.7.0 keep the IDs they have (`…_discharge_cap`, `…_charge_reserve`, `…_target_soc`, `…_venus_first_from_forecast`, `sensor.…_surplus_3_min_mean`, `button.…_discharge_to_target_soc`).
+
+Two sensors are disabled by default on a new installation, because few people need them: *Watchdog restores* and *Learned night load*. Enable them under **Settings → Devices & services → Marstek Venus Surplus Control → the device → Entities**; the controller counts and learns either way, so they show the right value from the first moment. An installation that already has them keeps them enabled.
 
 Every command of the controller also fires the event `venus_surplus_command` with `command`, `power`, `reason` and `dry_run`; so does the standby at the end of a discharge to the target SoC (reason `target_soc_reached`).
 
@@ -356,7 +359,7 @@ If the Venus drops off Modbus at regular intervals, look at its firmware first: 
 
 ## Quality scale
 
-The integration declares **Silver** on the [Home Assistant integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). Bronze: a config flow with tests, unique ids for every entity, brand images, installation and removal instructions, a check of the chosen entities before the controller starts, no duplicate entries, runtime data on the config entry. Silver on top of it: the entities turn unavailable when the Venus cannot be read and that is logged once, entries unload cleanly, every setup and Configure parameter is documented, parallel updates are declared, and the tests cover more than 95 % of the code (the test workflow fails below that). The tier is self-assessed, as it is for every custom integration; the per-rule status, including what is still open for Gold, is in `custom_components/venus_surplus/quality_scale.yaml`.
+The integration declares **Gold** on the [Home Assistant integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). Bronze: a config flow with tests, unique ids for every entity, brand images, installation and removal instructions, a check of the chosen entities before the controller starts, no duplicate entries, runtime data on the config entry. Silver on top of it: the entities turn unavailable when the Venus cannot be read and that is logged once, entries unload cleanly, every setup and Configure parameter is documented, parallel updates are declared, and the tests cover more than 95 % of the code (the test workflow fails below that). Gold on top of that: one device per controller, a diagnostics download, repair notices, entity names, icons and error messages from the translation files in German, English, Spanish, French, Italian and Dutch, rarely needed entities disabled by default, and documentation of the data updates, supported devices and functions, use cases, examples, known limitations and troubleshooting. Open for Platinum: strict typing. The tier is self-assessed, as it is for every custom integration; the per-rule status is in `custom_components/venus_surplus/quality_scale.yaml`.
 
 ## Disclaimer
 

@@ -16,14 +16,10 @@ PARALLEL_UPDATES = 1
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     c: VenusController = entry.runtime_data
-    async_add_entities([SettingSwitch(c, "manual_override", "mdi:hand-back-right"), SettingSwitch(c, "dry_run", "mdi:test-tube")])
+    async_add_entities([SettingSwitch(c, "manual_override"), SettingSwitch(c, "dry_run")])
 
 
 class SettingSwitch(VenusEntity, SwitchEntity):
-    def __init__(self, c: VenusController, key: str, icon: str) -> None:
-        super().__init__(c, key)
-        self._attr_icon = icon
-
     @property
     def is_on(self) -> bool:
         return bool(getattr(self.controller.settings, self._key))

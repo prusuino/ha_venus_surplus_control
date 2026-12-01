@@ -20,19 +20,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     cfg = EntityCategory.CONFIG  # set once: shown under "Configuration" on the device page
     async_add_entities(
         [
-            SettingNumber(c, "discharge_cap_w", 200, limit, 100, UnitOfPower.WATT, "mdi:battery-arrow-down-outline", NumberDeviceClass.POWER),
-            SettingNumber(c, "target_soc", 12, 100, 1, PERCENTAGE, "mdi:battery-arrow-down", None),
-            SettingNumber(c, "discharge_min_w", 0, 500, 100, UnitOfPower.WATT, "mdi:battery-arrow-down", NumberDeviceClass.POWER, category=cfg),
-            SettingNumber(c, "charge_start_w", 100, 1500, 50, UnitOfPower.WATT, "mdi:battery-charging-low", NumberDeviceClass.POWER, category=cfg),
-            SettingNumber(c, "rest_start_w", 500, 5000, 100, UnitOfPower.WATT, "mdi:weather-partly-cloudy", NumberDeviceClass.POWER, category=cfg),
-            SettingNumber(c, "charge_reserve_w", 0, 500, 10, UnitOfPower.WATT, "mdi:battery-arrow-up-outline", NumberDeviceClass.POWER, category=cfg),
-            SettingNumber(c, "export_guard_w", 0, 50, 5, UnitOfPower.WATT, "mdi:transmission-tower-export", NumberDeviceClass.POWER, category=cfg),
-            SettingNumber(c, "primary_first_soc", 0, 100, 5, PERCENTAGE, "mdi:battery-sync", None, category=cfg),
-            SettingNumber(c, "first_forecast_kwh", 0, 200, 1, UnitOfEnergy.KILO_WATT_HOUR, "mdi:weather-sunny", None, category=cfg),
-            SettingNumber(c, "primary_capacity_kwh", 0, 100, 0.1, UnitOfEnergy.KILO_WATT_HOUR, "mdi:battery-high", None, category=cfg),
-            SettingNumber(c, "venus_capacity_kwh", 0, 50, 0.01, UnitOfEnergy.KILO_WATT_HOUR, "mdi:battery", None, category=cfg),
+            SettingNumber(c, "discharge_cap_w", 200, limit, 100, UnitOfPower.WATT, NumberDeviceClass.POWER),
+            SettingNumber(c, "target_soc", 12, 100, 1, PERCENTAGE, None),
+            SettingNumber(c, "discharge_min_w", 0, 500, 100, UnitOfPower.WATT, NumberDeviceClass.POWER, category=cfg),
+            SettingNumber(c, "charge_start_w", 100, 1500, 50, UnitOfPower.WATT, NumberDeviceClass.POWER, category=cfg),
+            SettingNumber(c, "rest_start_w", 500, 5000, 100, UnitOfPower.WATT, NumberDeviceClass.POWER, category=cfg),
+            SettingNumber(c, "charge_reserve_w", 0, 500, 10, UnitOfPower.WATT, NumberDeviceClass.POWER, category=cfg),
+            SettingNumber(c, "export_guard_w", 0, 50, 5, UnitOfPower.WATT, NumberDeviceClass.POWER, category=cfg),
+            SettingNumber(c, "primary_first_soc", 0, 100, 5, PERCENTAGE, None, category=cfg),
+            SettingNumber(c, "first_forecast_kwh", 0, 200, 1, UnitOfEnergy.KILO_WATT_HOUR, None, category=cfg),
+            SettingNumber(c, "primary_capacity_kwh", 0, 100, 0.1, UnitOfEnergy.KILO_WATT_HOUR, None, category=cfg),
+            SettingNumber(c, "venus_capacity_kwh", 0, 50, 0.01, UnitOfEnergy.KILO_WATT_HOUR, None, category=cfg),
             # stored in kW (as before), shown in W like the other power settings
-            SettingNumber(c, "house_base_load_kw", 0, 5000, 50, UnitOfPower.WATT, "mdi:home-lightning-bolt", NumberDeviceClass.POWER, scale=1000, category=cfg),
+            SettingNumber(c, "house_base_load_kw", 0, 5000, 50, UnitOfPower.WATT, NumberDeviceClass.POWER, scale=1000, category=cfg),
         ]
     )
 
@@ -40,7 +40,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class SettingNumber(VenusEntity, NumberEntity):
     _attr_mode = NumberMode.BOX
 
-    def __init__(self, c: VenusController, key: str, mn: float, mx: float, step: float, unit: str, icon: str, device_class: NumberDeviceClass | None, scale: float = 1, category: EntityCategory | None = None) -> None:
+    def __init__(self, c: VenusController, key: str, mn: float, mx: float, step: float, unit: str, device_class: NumberDeviceClass | None, scale: float = 1, category: EntityCategory | None = None) -> None:
         super().__init__(c, key)
         self._attr_entity_category = category
         self._scale = scale  # shown value = stored value x scale
@@ -48,7 +48,6 @@ class SettingNumber(VenusEntity, NumberEntity):
         self._attr_native_max_value = mx
         self._attr_native_step = step
         self._attr_native_unit_of_measurement = unit
-        self._attr_icon = icon
         if device_class:
             self._attr_device_class = device_class
 

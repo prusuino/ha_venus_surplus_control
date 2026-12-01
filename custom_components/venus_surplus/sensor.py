@@ -33,7 +33,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             PowerSensor(c, "discharge_command", lambda c: c.state.last_discharge_power),
             NightLoadSensor(c),
             QualitySensor(c),
-            CounterSensor(c, "watchdog_restores", lambda c: c.status.watchdog_restores),
+            # Every restore is a logbook line and the total is in the diagnostics
+            # download, so new installations start with this counter disabled.
+            CounterSensor(c, "watchdog_restores", lambda c: c.status.watchdog_restores, enabled_default=False),
             CounterSensor(c, "dry_run_commands", lambda c: c.status.dry_run_commands),
         ]
     )
@@ -42,7 +44,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class TargetModeSensor(VenusEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = TARGET_MODES
-    _attr_icon = "mdi:state-machine"
 
     def __init__(self, c: VenusController) -> None:
         super().__init__(c, "target_mode")
@@ -68,7 +69,6 @@ class TargetModeSensor(VenusEntity, SensorEntity):
 class ReasonSensor(VenusEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = REASONS
-    _attr_icon = "mdi:comment-question-outline"
 
     def __init__(self, c: VenusController) -> None:
         super().__init__(c, "reason")
@@ -81,8 +81,6 @@ class ReasonSensor(VenusEntity, SensorEntity):
 
 class DecisionSensor(VenusEntity, SensorEntity):
     """The last decision in words; the values behind it as attributes."""
-
-    _attr_icon = "mdi:text-box-outline"
 
     def __init__(self, c: VenusController) -> None:
         super().__init__(c, "last_decision")
@@ -115,7 +113,8 @@ class NightLoadSensor(PowerSensor):
     minimum discharge power it takes from it."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:home-clock-outline"
+    # Learned for information only; no decision depends on it.
+    _attr_entity_registry_enabled_default = False
 
     def __init__(self, c: VenusController) -> None:
         super().__init__(c, "night_load", lambda c: c.learned_night_load_w)
@@ -138,7 +137,6 @@ class QualitySensor(VenusEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = QUALITY_STATES
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:chart-bell-curve"
 
     def __init__(self, c: VenusController) -> None:
         super().__init__(c, "control_quality")
@@ -164,12 +162,11 @@ class QualitySensor(VenusEntity, SensorEntity):
 
 class CounterSensor(VenusEntity, SensorEntity):
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
-    _attr_icon = "mdi:counter"
-    _attr_entity_registry_enabled_default = True
 
-    def __init__(self, c: VenusController, key: str, getter) -> None:
+    def __init__(self, c: VenusController, key: str, getter, enabled_default: bool = True) -> None:
         super().__init__(c, key)
         self._getter = getter
+        self._attr_entity_registry_enabled_default = enabled_default
 
     @property
     def native_value(self) -> int:
