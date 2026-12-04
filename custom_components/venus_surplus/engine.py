@@ -105,6 +105,11 @@ class Params:
     venus_empty_soc: float = 25
     venus_empty_confirm_ticks: int = 4
     venus_empty_resume_rise: float = 2
+    # The floor found that way is remembered (State.venus_floor_soc): after
+    # that a discharge starts only that rise above it, so a Venus that has
+    # charged to just above its floor is not asked in vain. Every discharge
+    # measures the floor again: it follows down while the Venus still delivers
+    # below it, and is set anew where the Venus stops.
     pv_block_discharge_w: float = 100
     # What the Venus leaves to the grid while discharging, so that a load
     # switching off does not turn into export. Both grow with the house
@@ -211,6 +216,7 @@ class State:
     empty_count: int = 0  # ticks a discharge command has stood at a low SoC without the Venus delivering
     empty_latched: bool = False
     empty_soc: float = 0.0  # SoC at which the Venus was found at its floor
+    venus_floor_soc: float = 0.0  # the Venus' own floor as learned from that, kept across charges; 0 = not known
     last_primary_reserve: float | None = None
     rest_latched: bool = False
     proj_latched: bool = False
@@ -599,8 +605,16 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
     s.empty_count = min(10, s.empty_count + 1) if unanswered else 0
     if s.empty_count >= p.venus_empty_confirm_ticks and not s.empty_latched:
         s.empty_latched, s.empty_soc = True, ms_soc_ctrl
+        s.venus_floor_soc = ms_soc_ctrl
     elif s.empty_latched and ms_soc_ctrl >= s.empty_soc + p.venus_empty_resume_rise:
         s.empty_latched = False
+    # The Venus delivers below the floor learned earlier: the floor has
+    # moved (a changed setting on the device), and the learned one follows.
+    if s.venus_floor_soc > 0 and mode == "discharge" and ms_export > 0 and ms_soc_ctrl < s.venus_floor_soc:
+        s.venus_floor_soc = ms_soc_ctrl
+    resume_soc = p.venus_soc_resume_discharge
+    if s.venus_floor_soc > 0:
+        resume_soc = max(resume_soc, s.venus_floor_soc + p.venus_empty_resume_rise)
     discharge_wanted = False
     if mode == "discharge":
         discharge_ok = ms_soc_ctrl > p.venus_soc_stop and (pv_corr < p.pv_block_discharge_w or fast) and target_discharge >= mn and not block_discharge
@@ -611,14 +625,16 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
             and (primary_discharge >= p.primary_discharge_start_w or primary_help or primary_soc <= primary_empty_soc or direct_pv_use or primary_rest or fast or not p.has_primary)
             and not block_discharge
         )
-        discharge_ok = ms_soc_ctrl >= p.venus_soc_resume_discharge and discharge_wanted
+        discharge_ok = ms_soc_ctrl >= resume_soc and discharge_wanted
     # The Venus would discharge, but it stands below the level from which a
-    # discharge starts again (often at its own floor, where it goes to standby
-    # by itself): the reason names the low SoC, not "no condition".
-    held_by_soc = mode != "discharge" and ms_soc_ctrl < p.venus_soc_resume_discharge and discharge_wanted
+    # discharge starts again: the reason names the low SoC, not "no
+    # condition" - and the Venus' own floor where that is what holds it.
+    held_by_soc = mode != "discharge" and ms_soc_ctrl < resume_soc and discharge_wanted
     if s.empty_latched:
         held_by_soc = held_by_soc or discharge_ok
         discharge_ok = False
+    at_floor = s.empty_latched or (s.venus_floor_soc > 0 and ms_soc_ctrl < s.venus_floor_soc + p.venus_empty_resume_rise)
+    held_reason = "venus_at_floor" if at_floor else "venus_soc_protect"
     cross_trip = (mode == "charge" and primary_discharge > p.cross_trip_w) or (mode == "discharge" and primary_charge > p.cross_trip_w)
 
     # The SoC protection only keeps the Venus from discharging; an empty Venus
@@ -648,7 +664,7 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
     elif charge_wanted and s.full_latched:
         target_mode, reason = "stop", "venus_full"
     else:
-        target_mode, reason = "stop", "primary_first" if waits_for_primary else ("venus_soc_protect" if held_by_soc else "no_condition")
+        target_mode, reason = "stop", "primary_first" if waits_for_primary else (held_reason if held_by_soc else "no_condition")
 
     # ---- counters ---------------------------------------------------------
     s.low_headroom_count = min(10, s.low_headroom_count + 1) if (mode == "charge" and charge_headroom < p.charge_hold_headroom_w) else 0
@@ -702,6 +718,8 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
         "fast_start": fast,
         "venus_full": s.full_latched,
         "venus_empty": s.empty_latched,
+        "venus_floor_soc": round(s.venus_floor_soc, 1) if s.venus_floor_soc > 0 else None,
+        "discharge_resume_soc": round(resume_soc, 1),
         "discharge_reserve_w": round(reserve),
         "sole_source": sole_source,
         "primary_idle_count": s.primary_idle_count,

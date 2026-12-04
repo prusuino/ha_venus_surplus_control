@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 — unreleased
+
+- **The Venus' own lower limit is learned and named.** A Venus stops discharging at a level of its own, which depends on the model and its settings (often around 14–15 %). Until now the integration found that level anew after every charge: at 15 % it asked for a discharge, nothing came out, and after four ticks the command was taken back. The level is now remembered. A discharge starts only two points above it (never below the fixed 15 %), so a Venus that has charged to just above its limit is left alone. Every discharge measures the level again: it follows down when the Venus still delivers below it and is set anew where the Venus stops, so a changed setting on the device is picked up without any input. The fixed values (stop at 12 %, resume at 15 %) stay as they are for a Venus whose limit lies below them.
+- **New reason *Venus at its own lower limit*.** It is shown when the Venus itself is what keeps it from discharging. *Venus SoC too low* now only stands for the integration's own values. Before, both cases read *Venus SoC too low*, which looked like a fault of the control when the SoC was above 15 % (#7, thanks @VIMVa). The state behind it is `venus_at_floor`; an automation that tests the reason for `venus_soc_protect` may want to test for both.
+- **Two new attributes on the *Status text* sensor:** `venus_floor_soc` (the learned limit, empty until one has been found) and `discharge_resume_soc` (the SoC from which a discharge starts again).
+
 ## 1.4.0 — 2026-12-01
 
 - **Quality scale: Gold.** The integration now meets the Gold rules of the Home Assistant integration quality scale (before: Silver). The last open rules were the icons, which now all come from `icons.json` instead of the code (the same icons as before), and entities that few people need being disabled by default. Nothing changes in how the controller decides or in what it sends to the Venus.

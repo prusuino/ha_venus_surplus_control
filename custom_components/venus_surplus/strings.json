@@ -149,6 +149,7 @@
           "discharge_primary_idle": "House demand, first battery delivers nothing",
           "direct_pv_use": "Own PV used directly",
           "venus_soc_protect": "Venus SoC too low",
+          "venus_at_floor": "Venus at its own lower limit",
           "primary_first": "Surplus, first battery charges first",
           "cross_trip": "Cross-charging trip",
           "venus_full": "Venus is full",
