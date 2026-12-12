@@ -169,7 +169,8 @@ The values to tune are on the device page under **Configuration**; **Configure**
 | You want | Change |
 |---|---|
 | the Venus to start charging on a smaller surplus | lower **Charge from surplus of** (default 400 W) and the **Charging buffer** (default 200 W). Charging starts when the surplus minus the buffer reaches the first value |
-| it to react faster | set **Reaction** to *Fast*, and shorten the decision interval under Configure (default 30 s). Large loads (400 W and more that nobody covers) are served within two ticks on every setting |
+| it to react faster | set **Reaction** to *Fast*, and shorten the decision interval under Configure (default 30 s). Large loads (400 W and more that nobody covers) are served within two ticks on every setting except *Base load* |
+| the Venus to leave loads that switch on and off alone | set **Reaction** to *Base load*: it then discharges only for what the house has needed all through the last 5 minutes, and still charges on every surplus |
 | the Venus to charge although the first battery is not full | lower **Venus charges from first battery SoC** (default 85 %); 0 means the Venus never waits |
 | the Venus to charge in parallel on good days | lower **Charge in parallel from daily forecast** to a value your forecast reaches on such days |
 | less discharge power | lower **Maximum discharge power**, or set a feed-in limit under Configure |

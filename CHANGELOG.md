@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 — 2026-12-12
 
 - **New choice *Base load* for *Reaction*.** The Venus discharges only for the steady part of the demand: what the house has needed all through the last 5 minutes. A load that switches on and off is not followed and gets no quick start, one that stays on is taken up after 5 minutes. Coming down is immediate as before, and charging works as on *Calm*. Meant for the dark weeks, in which following every jump of the meter gains nothing and only makes the batteries switch back and forth. *Calm*, *Normal* and *Fast* are unchanged, and nothing changes unless you select the new choice. Idea from a discussion with @VIMVa (#4).
 - **Two new attributes on the *Last decision* sensor:** `steady_need_w` (the demand the discharge is decided on) and `base_load_only`.
