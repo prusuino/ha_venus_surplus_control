@@ -41,6 +41,7 @@ class Inputs:
     forecast_remaining_kwh: float  # dampened, 0 without forecast
     sun_hours_left: float  # hours until sunset, 0 at night
     primary_reserve_soc: float | None = None  # reserve (minimum SoC) of the first battery, if configured
+    surplus_ex_venus_max: float | None = None  # highest surplus (Venus taken out) in the window = the least the house needed
 
 
 @dataclass
@@ -60,6 +61,7 @@ class Params:
     has_primary: bool = True
     has_venus_pv: bool = False  # MPPT sensors are configured (Venus A/D)
     has_primary_reserve: bool = False  # a reserve input of the first battery is configured
+    base_load_only: bool = False  # discharge only for what the house needed all through the window
 
     # fixed rule constants
     noise_venus_ac_w: float = 40
@@ -316,7 +318,14 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
     # Venus counts as a load in it) plus what the first battery adds or
     # takes. Behind a grid meter that is the meter itself.
     grid_import = max(0.0, -(d_raw + (primary_w if p.has_primary else 0.0)))
-    fast_now = house_need >= p.fast_start_w and (mode == "discharge" or grid_import >= p.fast_start_w)
+    # Base load only: the Venus discharges for what the house needed all
+    # through the averaging window, not for the demand of the moment. A load
+    # that switches on and off does not raise that, so there is no quick
+    # start for it either. Coming down still follows the moment (safe_cap).
+    steady_need = house_need
+    if p.base_load_only and i.surplus_ex_venus_max is not None:
+        steady_need = min(house_need, max(0.0, -i.surplus_ex_venus_max))
+    fast_now = not p.base_load_only and house_need >= p.fast_start_w and (mode == "discharge" or grid_import >= p.fast_start_w)
     s.fast_count = min(10, s.fast_count + 1) if fast_now else 0
     fast = s.fast_count >= p.fast_start_confirm_ticks
 
@@ -515,7 +524,7 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
         export_guard = min(p.discharge_export_guard_w, max(p.discharge_export_guard_min_w, p.discharge_export_guard_share * house_need))
         guard_changed = False
         st = p.discharge_step_w
-    need = max(0.0, house_need - reserve)
+    need = max(0.0, steady_need - reserve)
     last_d = s.last_discharge_power
     hold_need = max(0.0, mn - p.discharge_hold_below_min_w)
     if mode != "discharge":
@@ -539,7 +548,7 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
             # that is a fresh start, straight to the demand, not a climb from
             # the minimum.
             requested = min(lim, max(mn, _floor_step(need + 40, st))) if need >= mn - 20 else 0
-    safe_raw = max(0.0, house_need - export_guard)
+    safe_raw = max(0.0, steady_need - export_guard)  # the demand of the moment, or the steady part of it
     if safe_raw >= mn:
         safe_cap = min(lim, _floor_step(safe_raw, st))
     elif mode == "discharge" and last_d >= mn and house_need >= hold_need:
@@ -700,6 +709,8 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
         "surplus_corr_w": round(pv_corr),
         "surplus_instant_corr_w": round(d_corr),
         "house_need_w": round(house_need),
+        "steady_need_w": round(steady_need),
+        "base_load_only": p.base_load_only,
         "headroom_w": round(headroom),
         "charge_reserve_w": round(p.charge_reserve_w),
         "venus_pv_w": round(ms_pv),

@@ -80,10 +80,12 @@ DEFAULT_EXPORT_GUARD = 10  # W the Venus stays below the demand as the only sour
 DEFAULT_TARGET_SOC = 50
 DEFAULT_REACTION = "normal"
 # how quickly the controller follows the surplus: minutes the surplus is averaged over
-REACTION_MINUTES: dict[str, float] = {"calm": 5.0, "normal": 3.0, "fast": 1.0}
+REACTION_MINUTES: dict[str, float] = {"base_load": 5.0, "calm": 5.0, "normal": 3.0, "fast": 1.0}
 # and how far the discharge power may rise per tick [W]
 # (fast: straight to the demand; the value only has to be above any limit)
-REACTION_DISCHARGE_UP_W: dict[str, int] = {"calm": 100, "normal": 300, "fast": 10000}
+REACTION_DISCHARGE_UP_W: dict[str, int] = {"base_load": 100, "calm": 100, "normal": 300, "fast": 10000}
+# the reaction that discharges only for the steady part of the demand
+REACTION_BASE_LOAD = "base_load"
 DEFAULT_CHARGE_START_W = 400
 DEFAULT_REST_START_W = 2500  # surplus from which the remaining-forecast rule lets the Venus charge in parallel
 DEFAULT_PRIMARY_FIRST_SOC = 85

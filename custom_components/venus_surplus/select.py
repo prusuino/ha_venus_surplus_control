@@ -20,7 +20,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
 
 class ReactionSelect(VenusEntity, SelectEntity):
-    """Calm, normal or fast: the surplus is averaged over 5, 3 or 1 minute."""
+    """Base load, calm, normal or fast: the surplus is averaged over 5, 5, 3
+    or 1 minute; base load discharges only for the steady part of the demand."""
 
     _attr_entity_category = EntityCategory.CONFIG
     _attr_options = list(REACTION_MINUTES)

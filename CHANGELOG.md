@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **New choice *Base load* for *Reaction*.** The Venus discharges only for the steady part of the demand: what the house has needed all through the last 5 minutes. A load that switches on and off is not followed and gets no quick start, one that stays on is taken up after 5 minutes. Coming down is immediate as before, and charging works as on *Calm*. Meant for the dark weeks, in which following every jump of the meter gains nothing and only makes the batteries switch back and forth. *Calm*, *Normal* and *Fast* are unchanged, and nothing changes unless you select the new choice. Idea from a discussion with @VIMVa (#4).
+- **Two new attributes on the *Last decision* sensor:** `steady_need_w` (the demand the discharge is decided on) and `base_load_only`.
+
 ## 1.5.0 — 2026-12-04
 
 - **The Venus' own lower limit is learned and named.** A Venus stops discharging at a level of its own, which depends on the model and its settings (often around 14–15 %). Until now the integration found that level anew after every charge: at 15 % it asked for a discharge, nothing came out, and after four ticks the command was taken back. The level is now remembered. A discharge starts only two points above it (never below the fixed 15 %), so a Venus that has charged to just above its limit is left alone. Every discharge measures the level again: it follows down when the Venus still delivers below it and is set anew where the Venus stops, so a changed setting on the device is picked up without any input. The fixed values (stop at 12 %, resume at 15 %) stay as they are for a Venus whose limit lies below them.

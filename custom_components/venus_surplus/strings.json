@@ -279,6 +279,7 @@
       "reaction": {
         "name": "Reaction",
         "state": {
+          "base_load": "Base load (steady demand only)",
           "calm": "Calm (5 min average)",
           "normal": "Normal (3 min average)",
           "fast": "Fast (1 min average)"

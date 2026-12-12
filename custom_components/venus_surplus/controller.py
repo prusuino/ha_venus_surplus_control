@@ -85,6 +85,7 @@ from .const import (
     LOGBOOK_NAME,
     MODE_CHARGE,
     MODE_DISCHARGE,
+    REACTION_BASE_LOAD,
     REACTION_DISCHARGE_UP_W,
     REACTION_MINUTES,
     feed_in_limit_w,
@@ -130,7 +131,7 @@ class Settings:
     export_guard_w: int = DEFAULT_EXPORT_GUARD  # kept below the demand while the Venus is the only source
     charge_start_w: int = DEFAULT_CHARGE_START_W  # headroom from which charging starts
     rest_start_w: int = DEFAULT_REST_START_W  # surplus the remaining-forecast rule asks for
-    reaction: str = DEFAULT_REACTION  # calm / normal / fast: how long the surplus is averaged
+    reaction: str = DEFAULT_REACTION  # base_load / calm / normal / fast: how long the surplus is averaged
     primary_first_soc: int = DEFAULT_PRIMARY_FIRST_SOC  # first battery SoC from which the Venus charges without the parallel rule
     first_forecast_kwh: float = DEFAULT_FIRST_FORECAST_KWH
     primary_capacity_kwh: float = DEFAULT_PRIMARY_KWH
@@ -269,6 +270,7 @@ class VenusController:
             discharge_cap_w=int(self.settings.discharge_cap_w),
             discharge_min_w=self.discharge_min_w,
             discharge_up_step_w=REACTION_DISCHARGE_UP_W.get(self.settings.reaction, REACTION_DISCHARGE_UP_W[DEFAULT_REACTION]),
+            base_load_only=self.settings.reaction == REACTION_BASE_LOAD,
             feed_in_limit_w=self.feed_in_limit_w,
             first_forecast_kwh=float(self.settings.first_forecast_kwh),
             primary_capacity_kwh=float(self.settings.primary_capacity_kwh),
@@ -522,8 +524,9 @@ class VenusController:
             return 0.0
         return max(0.0, (t - dt_util.utcnow()).total_seconds() / 3600)
 
-    def _sample(self, now: datetime) -> tuple[float | None, float | None, float | None]:
-        """Take the sample of this tick and return (mean, mean without Venus, instant)."""
+    def _sample(self, now: datetime) -> tuple[float | None, float | None, float | None, float | None]:
+        """Take the sample of this tick and return (mean, mean without Venus,
+        instant, highest value without Venus in the window)."""
         surplus = self._num(CONF_SURPLUS, CONF_SURPLUS_INVERT)
         if surplus is not None and self._cfg(CONF_SURPLUS_INVERT):
             # A grid meter shows what is left after the first battery: while
@@ -546,13 +549,13 @@ class VenusController:
         while self._samples and self._samples[0][0] < cutoff:
             self._samples.popleft()
         if not self._samples:
-            return None, None, surplus
+            return None, None, surplus, None
         mean = sum(s[1] for s in self._samples) / len(self._samples)
         mean_ex = sum(s[2] for s in self._samples) / len(self._samples)
-        return round(mean), round(mean_ex), surplus
+        return round(mean), round(mean_ex), surplus, max(s[2] for s in self._samples)
 
     def inputs(self, now: datetime) -> engine.Inputs:
-        mean, mean_ex, instant = self._sample(now)
+        mean, mean_ex, instant, max_ex = self._sample(now)
         self.status.surplus_mean = mean
         self.status.surplus_ex_venus_mean = mean_ex
         factor = float(self._cfg(CONF_FORECAST_FACTOR, DEFAULT_FORECAST_FACTOR))
@@ -561,6 +564,7 @@ class VenusController:
             surplus_mean=mean,
             surplus_instant=instant,
             surplus_ex_venus_mean=mean_ex,
+            surplus_ex_venus_max=max_ex,
             venus_soc=self._num(CONF_VENUS_SOC) if connected else None,
             venus_ac=self._num(CONF_VENUS_AC, CONF_VENUS_AC_INVERT) if connected else None,
             venus_pv=self._venus_pv() if connected else 0.0,

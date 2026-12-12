@@ -279,6 +279,7 @@
       "reaction": {
         "name": "Reaktion",
         "state": {
+          "base_load": "Grundlast (nur stetiger Bedarf)",
           "calm": "Ruhig (Durchschnitt über 5 min)",
           "normal": "Normal (Durchschnitt über 3 min)",
           "fast": "Schnell (Durchschnitt über 1 min)"

@@ -279,6 +279,7 @@
       "reaction": {
         "name": "Reactie",
         "state": {
+          "base_load": "Basislast (alleen constante vraag)",
           "calm": "Rustig (gemiddelde over 5 min)",
           "normal": "Normaal (gemiddelde over 3 min)",
           "fast": "Snel (gemiddelde over 1 min)"

@@ -279,6 +279,7 @@
       "reaction": {
         "name": "Reazione",
         "state": {
+          "base_load": "Carico di base (solo fabbisogno costante)",
           "calm": "Tranquilla (media su 5 min)",
           "normal": "Normale (media su 3 min)",
           "fast": "Rapida (media su 1 min)"
