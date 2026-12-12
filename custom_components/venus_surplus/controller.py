@@ -104,6 +104,14 @@ _LOGGER = logging.getLogger(__name__)
 # After this many ticks without complete readings (5 minutes at the default
 # tick) the missing inputs are named under Settings > Repairs.
 NO_DATA_ISSUE_TICKS = 10
+# Base load: "what the house needed all through the window" is not the single
+# lowest reading. The meter and the Venus are read a moment apart, so a step
+# of the Venus can show a demand of nearly nothing for one tick, and that one
+# reading would hold the discharge back until it has left the window. The
+# lowest tenth of the readings (at least one) is left out; with fewer than
+# five readings the window is too young for that.
+STEADY_IGNORE_SHARE = 0.1
+STEADY_IGNORE_MIN_SAMPLES = 5
 
 
 # Readings of the first battery missing for this long: with the option set,
@@ -140,6 +148,7 @@ class Settings:
     target_soc: int = DEFAULT_TARGET_SOC  # for the manual discharge to a target
     discharge_target_active: bool = False
     manual_override: bool = False
+    charge_only: bool = False  # never discharge; charging goes on
     dry_run: bool = True  # new entries start in dry run
 
 
@@ -271,6 +280,7 @@ class VenusController:
             discharge_min_w=self.discharge_min_w,
             discharge_up_step_w=REACTION_DISCHARGE_UP_W.get(self.settings.reaction, REACTION_DISCHARGE_UP_W[DEFAULT_REACTION]),
             base_load_only=self.settings.reaction == REACTION_BASE_LOAD,
+            charge_only=bool(self.settings.charge_only),
             feed_in_limit_w=self.feed_in_limit_w,
             first_forecast_kwh=float(self.settings.first_forecast_kwh),
             primary_capacity_kwh=float(self.settings.primary_capacity_kwh),
@@ -364,6 +374,7 @@ class VenusController:
                     "target_soc": self.settings.target_soc,
                     "discharge_target_active": self.settings.discharge_target_active,
                     "manual_override": self.settings.manual_override,
+                    "charge_only": self.settings.charge_only,
                     "dry_run": self.settings.dry_run,
                 },
                 "watchdog_restores": self.status.watchdog_restores,
@@ -379,7 +390,7 @@ class VenusController:
             self.settings.discharge_target_active = False  # handing back cancels the run to the target
         await self._save()
         self._notify()
-        if key in ("manual_override", "discharge_cap_w"):
+        if key in ("manual_override", "charge_only", "discharge_cap_w"):
             await self._tick(dt_util.utcnow())
 
     def _notify(self) -> None:
@@ -526,7 +537,9 @@ class VenusController:
 
     def _sample(self, now: datetime) -> tuple[float | None, float | None, float | None, float | None]:
         """Take the sample of this tick and return (mean, mean without Venus,
-        instant, highest value without Venus in the window)."""
+        instant, the least the house needed in the window as a surplus
+        without Venus). For the last one the lowest readings of the demand
+        are left out, see STEADY_IGNORE_SHARE."""
         surplus = self._num(CONF_SURPLUS, CONF_SURPLUS_INVERT)
         if surplus is not None and self._cfg(CONF_SURPLUS_INVERT):
             # A grid meter shows what is left after the first battery: while
@@ -552,7 +565,9 @@ class VenusController:
             return None, None, surplus, None
         mean = sum(s[1] for s in self._samples) / len(self._samples)
         mean_ex = sum(s[2] for s in self._samples) / len(self._samples)
-        return round(mean), round(mean_ex), surplus, max(s[2] for s in self._samples)
+        ex = sorted((s[2] for s in self._samples), reverse=True)
+        skip = min(len(ex) - 1, max(1, round(len(ex) * STEADY_IGNORE_SHARE))) if len(ex) >= STEADY_IGNORE_MIN_SAMPLES else 0
+        return round(mean), round(mean_ex), surplus, ex[skip]
 
     def inputs(self, now: datetime) -> engine.Inputs:
         mean, mean_ex, instant, max_ex = self._sample(now)

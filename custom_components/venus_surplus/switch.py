@@ -1,5 +1,6 @@
-"""Switches: manual override (pauses the master) and dry run (decide and
-log, but write nothing to the Venus)."""
+"""Switches: manual override (pauses the master), charge only (the Venus
+never discharges) and dry run (decide and log, but write nothing to the
+Venus)."""
 from __future__ import annotations
 
 from homeassistant.components.switch import SwitchEntity
@@ -16,7 +17,7 @@ PARALLEL_UPDATES = 1
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     c: VenusController = entry.runtime_data
-    async_add_entities([SettingSwitch(c, "manual_override"), SettingSwitch(c, "dry_run")])
+    async_add_entities([SettingSwitch(c, "manual_override"), SettingSwitch(c, "charge_only"), SettingSwitch(c, "dry_run")])
 
 
 class SettingSwitch(VenusEntity, SwitchEntity):

@@ -82,7 +82,7 @@ If you have a first battery but switch it off now and then, keep its sensors and
 | Entity | Meaning |
 |---|---|
 | `sensor.<name>_target_mode` | charge / discharge / standby / no data / paused, with the reason, the last command and the dry-run flag as attributes |
-| `sensor.<name>_reason` | why: surplus with the first battery at its set SoC, parallel charging, first battery at its charge limit, house demand, own PV used directly, Venus SoC protection, first battery charges first, cross-charging trip, Venus is full, no condition, incomplete data, manual |
+| `sensor.<name>_reason` | why: surplus with the first battery at its set SoC, parallel charging, first battery at its charge limit, house demand, own PV used directly, Venus SoC protection, *Charge only* is on, first battery charges first, cross-charging trip, Venus is full, no condition, incomplete data, manual |
 | `sensor.<name>_last_decision` | the decision in words; every value behind it (surplus, headroom, house demand, first battery, forecast, latches, counters) as attributes |
 | `sensor.<name>_surplus_mean`, `…_surplus_without_venus_mean` | what the controller decides on |
 | `sensor.<name>_charge_headroom`, `…_house_demand` | surplus minus the charging buffer; grid import corrected for the Venus |
@@ -91,6 +91,7 @@ If you have a first battery but switch it off now and then, keep its sensors and
 | `sensor.<name>_watchdog_restores` | counter: how often the RS485 watchdog had to restore the control mode or the last command. **Disabled by default**; every restore is also a logbook line, and the total is in the diagnostics download |
 | `binary_sensor.<name>_charging`, `…_discharging`, `…_venus_first`, `…_parallel_charging_allowed`, `…_cross_charging_block`, `…_discharging_to_target_soc` | states for your automations |
 | `switch.<name>_manual_override` | pauses the controller |
+| `switch.<name>_charge_only` | the Venus never discharges while it is on; charging goes on as usual |
 | `switch.<name>_dry_run` | decide and log only |
 | number **Maximum discharge power** | ceiling for the discharge power; its maximum is the device limit or the feed-in limit |
 | number **Minimum discharge power** | smallest discharge command. 0 (default) = automatic, which is 100 W. 100–500 W to set it yourself |
@@ -201,6 +202,11 @@ All power values are in watts. "Surplus" always means PV production minus house 
 - *What it does:* on, the controller pauses and sends nothing; the Venus stays in whatever state you set by hand or with the buttons. Off, the controller takes over at the next decision.
 - *Why it is there:* without it the controller would overwrite anything you do by hand at its next decision.
 
+**Charge only** (switch) – off by default.
+- *What it does:* on, the Venus never discharges. A running discharge stops at the next decision, and no load starts one, however large. Charging is decided exactly as before, so every surplus is still taken. The reason reads *Charge only (switch)* whenever the Venus would discharge without it.
+- *Why it is there:* for the hours in which you want the house to run on the first battery or the grid and keep what is in the Venus, for example while a machine with a restless consumption is running or before an evening for which you want it full. It is the manual counterpart of the reaction *Base load*, which keeps the Venus on the steady part of the demand by itself.
+- *What it does not do:* it does not switch itself off. Until you turn it off again the Venus only fills up, so it is a switch for an automation or for a few hours, not a setting to forget. The manual buttons are not affected: *Manual discharge* still discharges.
+
 **Dry run** (switch) – on for new entries.
 - *What it does:* the controller decides as usual and writes every command it would send to the logbook, but does not touch the Venus. The sensor *Dry-run commands* counts them.
 - *Why it is there:* so that you can check for a few days that the entities and signs are right before the integration controls a battery. Switch it off when the decisions look right.
@@ -233,7 +239,7 @@ The four manual buttons switch the manual override on; only *Back to auto* (or t
 - *Why it is there:* the surplus jumps with every kettle, coffee machine and cloud by one or two kilowatts for seconds. Following that directly would switch the Venus on and off constantly and gain nothing.
 - *Example:* the sun comes out and the surplus jumps from 0 to 1000 W. With the default start at 600 W of surplus the Venus begins after about 2 minutes on *Normal*, after about 40 seconds on *Fast* and after about 3 minutes on *Calm*.
 - *When to change:* *Fast* if the Venus should catch short sunny spells and you accept that it also reacts to short dips. *Calm* if it switches too often. How often the controller decides at all is the *Decision interval* under Configure.
-- *Base load:* a choice of its own for the weeks in which the batteries do not get full anyway. The Venus then discharges only for what the house has needed all through the last 5 minutes, not for the demand of the moment. A machine that switches on and off does not raise that value, so the Venus stays on the base load and leaves the jumps to the first battery or the grid; a load that stays on is taken up after 5 minutes, in steps of 100 W per tick. There is no quick start for large loads. Coming down is immediate as in the other choices, and charging is the same as on *Calm*: every surplus is still taken. Choose it when chasing every jump only makes the batteries switch between charging and discharging; go back to *Normal* or *Fast* when the meter should be held at zero around the clock.
+- *Base load:* a choice of its own for the weeks in which the batteries do not get full anyway. The Venus then discharges only for what the house has needed all through the last 5 minutes, not for the demand of the moment. A machine that switches on and off does not raise that value, so the Venus stays on the base load and leaves the jumps to the first battery or the grid; a load that stays on is taken up after 5 minutes, in steps of 100 W per tick. There is no quick start for large loads. A single low reading does not count as "all through": the lowest tenth of the readings in the window is left out, so that a moment in which the meter and the Venus disagree does not stop the discharge for 5 minutes. Coming down is immediate as in the other choices, and charging is the same as on *Calm*: every surplus is still taken. Choose it when chasing every jump only makes the batteries switch between charging and discharging; go back to *Normal* or *Fast* when the meter should be held at zero around the clock.
 
 **Minimum discharge power** – 0 = automatic (default, 100 W), or 100–500 W in 100 W steps.
 - *What it does:* the smallest discharge command. Discharging starts once the house needs roughly this much plus the reserve, and a running discharge at this power stops when the house needs 40 W less than it.

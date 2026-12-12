@@ -41,7 +41,7 @@ class Inputs:
     forecast_remaining_kwh: float  # dampened, 0 without forecast
     sun_hours_left: float  # hours until sunset, 0 at night
     primary_reserve_soc: float | None = None  # reserve (minimum SoC) of the first battery, if configured
-    surplus_ex_venus_max: float | None = None  # highest surplus (Venus taken out) in the window = the least the house needed
+    surplus_ex_venus_max: float | None = None  # surplus (Venus taken out) at the least the house needed in the window, single low readings left out
 
 
 @dataclass
@@ -62,6 +62,7 @@ class Params:
     has_venus_pv: bool = False  # MPPT sensors are configured (Venus A/D)
     has_primary_reserve: bool = False  # a reserve input of the first battery is configured
     base_load_only: bool = False  # discharge only for what the house needed all through the window
+    charge_only: bool = False  # the switch "Charge only": never discharge
 
     # fixed rule constants
     noise_venus_ac_w: float = 40
@@ -639,6 +640,11 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
     # discharge starts again: the reason names the low SoC, not "no
     # condition" - and the Venus' own floor where that is what holds it.
     held_by_soc = mode != "discharge" and ms_soc_ctrl < resume_soc and discharge_wanted
+    # "Charge only": the Venus would discharge now, and the switch keeps it
+    # from doing so. Charging is decided above and stays as it is.
+    held_by_switch = p.charge_only and discharge_ok
+    if p.charge_only:
+        discharge_ok = False
     if s.empty_latched:
         held_by_soc = held_by_soc or discharge_ok
         discharge_ok = False
@@ -673,7 +679,7 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
     elif charge_wanted and s.full_latched:
         target_mode, reason = "stop", "venus_full"
     else:
-        target_mode, reason = "stop", "primary_first" if waits_for_primary else (held_reason if held_by_soc else "no_condition")
+        target_mode, reason = "stop", "primary_first" if waits_for_primary else ("charge_only" if held_by_switch else held_reason if held_by_soc else "no_condition")
 
     # ---- counters ---------------------------------------------------------
     s.low_headroom_count = min(10, s.low_headroom_count + 1) if (mode == "charge" and charge_headroom < p.charge_hold_headroom_w) else 0
@@ -711,6 +717,7 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
         "house_need_w": round(house_need),
         "steady_need_w": round(steady_need),
         "base_load_only": p.base_load_only,
+        "charge_only": p.charge_only,
         "headroom_w": round(headroom),
         "charge_reserve_w": round(p.charge_reserve_w),
         "venus_pv_w": round(ms_pv),

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0 — 2026-12-12
+
+- **New switch *Charge only*.** While it is on, the Venus never discharges: a running discharge stops at the next decision and no load starts one. Charging is decided exactly as before. Off by default, and it stays on until you switch it off, so it suits an automation or a few hours by hand, for example while a machine with a restless consumption is running. The reaction *Base load* does a similar thing by itself. Idea from @VIMVa (#4).
+- **Fixed: on *Base load* the Venus stopped for 5 minutes again and again although the house kept drawing the same power.** One single low reading was enough: the meter and the Venus are read a moment apart, so a step of the Venus can show a house that needs nearly nothing for one tick, and that reading held the discharge back until it had left the 5-minute window. The lowest tenth of the readings in the window (at least one) is now left out; a demand that really stays low for longer still counts. Reported by @VIMVa (#4).
+- **New reason *Charge only (switch)*** (state `charge_only`), shown whenever the Venus would discharge without the switch, and a new attribute `charge_only` on the *Last decision* sensor.
+
 ## 1.6.0 — 2026-12-12
 
 - **New choice *Base load* for *Reaction*.** The Venus discharges only for the steady part of the demand: what the house has needed all through the last 5 minutes. A load that switches on and off is not followed and gets no quick start, one that stays on is taken up after 5 minutes. Coming down is immediate as before, and charging works as on *Calm*. Meant for the dark weeks, in which following every jump of the meter gains nothing and only makes the batteries switch back and forth. *Calm*, *Normal* and *Fast* are unchanged, and nothing changes unless you select the new choice. Idea from a discussion with @VIMVa (#4).

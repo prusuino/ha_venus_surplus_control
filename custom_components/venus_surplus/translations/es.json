@@ -150,6 +150,7 @@
           "direct_pv_use": "FV propia usada directamente",
           "venus_soc_protect": "Estado de carga del Venus demasiado bajo",
           "venus_at_floor": "La Venus está en su propio límite inferior",
+          "charge_only": "Solo cargar (interruptor)",
           "primary_first": "Excedente, la primera batería carga primero",
           "cross_trip": "Parada por carga cruzada",
           "venus_full": "La Venus está llena",
@@ -232,6 +233,9 @@
     "switch": {
       "manual_override": {
         "name": "Control manual"
+      },
+      "charge_only": {
+        "name": "Solo cargar"
       },
       "dry_run": {
         "name": "Modo de prueba"

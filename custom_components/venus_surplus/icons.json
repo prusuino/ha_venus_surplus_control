@@ -114,6 +114,9 @@
       "manual_override": {
         "default": "mdi:hand-back-right"
       },
+      "charge_only": {
+        "default": "mdi:battery-arrow-up"
+      },
       "dry_run": {
         "default": "mdi:test-tube"
       }

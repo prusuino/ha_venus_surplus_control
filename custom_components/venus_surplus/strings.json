@@ -150,6 +150,7 @@
           "direct_pv_use": "Own PV used directly",
           "venus_soc_protect": "Venus SoC too low",
           "venus_at_floor": "Venus at its own lower limit",
+          "charge_only": "Charge only (switch)",
           "primary_first": "Surplus, first battery charges first",
           "cross_trip": "Cross-charging trip",
           "venus_full": "Venus is full",
@@ -232,6 +233,9 @@
     "switch": {
       "manual_override": {
         "name": "Manual override"
+      },
+      "charge_only": {
+        "name": "Charge only"
       },
       "dry_run": {
         "name": "Dry run"

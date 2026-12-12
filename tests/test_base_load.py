@@ -130,3 +130,33 @@ async def test_the_select_switches_the_mode_and_the_window_delivers_its_highest_
     # the least the house needed: 250 W, or what this very tick adds if that is less
     assert highest is not None and highest >= -250.0
     assert controller.inputs(now).surplus_ex_venus_max == controller._sample(now)[3]
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_a_single_low_reading_does_not_hold_the_window_down(
+    hass: HomeAssistant, enable_custom_integrations, expected_lingering_timers: bool
+) -> None:
+    """The meter and the Venus are read a moment apart: one tick can show a
+    house that needs nearly nothing. That reading must not count as "what the
+    house needed all through the window" (the Venus stopped for 5 minutes on
+    it, #4). A demand that really stays low still does."""
+    entry = await _setup(hass)
+    controller = entry.runtime_data
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.venus_reaction", "option": "base_load"}, blocking=True)
+    now = dt_util.utcnow()
+
+    def window(values: list[float]) -> float | None:
+        controller._samples.clear()
+        for n, value in enumerate(values):
+            controller._samples.append((now - timedelta(seconds=15 * (len(values) - n)), value, value))
+        before = len(controller._samples)
+        result = controller._sample(now)[3]
+        assert len(controller._samples) == before  # this tick has no surplus reading of its own in the test
+        return result
+
+    steady = [-330.0] * 19
+    assert window(steady[:10] + [-40.0] + steady[10:]) == -330.0  # one reading in twenty
+    assert window(steady[:9] + [-40.0, -40.0] + steady[10:]) == -330.0  # two in twenty: still a tenth
+    assert window(steady[:8] + [-40.0] * 4 + steady[11:]) == -40.0  # a minute of it is the house
+    assert window([-330.0] * 9 + [-40.0]) == -330.0  # default tick: ten readings, one left out
+    assert window([-330.0, -40.0, -330.0]) == -40.0  # a young window is taken as it is
