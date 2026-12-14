@@ -2,7 +2,7 @@
 
 # Marstek Venus Surplus Control
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/prusuino/ha_venus_surplus_control/blob/main/LICENSE)
 [![Release](https://img.shields.io/github/v/release/prusuino/ha_venus_surplus_control)](https://github.com/prusuino/ha_venus_surplus_control/releases)
 [![Validate](https://github.com/prusuino/ha_venus_surplus_control/actions/workflows/validate.yml/badge.svg)](https://github.com/prusuino/ha_venus_surplus_control/actions/workflows/validate.yml)
 [![Tests](https://github.com/prusuino/ha_venus_surplus_control/actions/workflows/tests.yml/badge.svg)](https://github.com/prusuino/ha_venus_surplus_control/actions/workflows/tests.yml)
@@ -96,7 +96,7 @@ If you have a first battery but switch it off now and then, keep its sensors and
 | number **Maximum discharge power** | ceiling for the discharge power; its maximum is the device limit or the feed-in limit |
 | number **Minimum discharge power** | smallest discharge command. 0 (default) = automatic, which is 100 W. 100–500 W to set it yourself |
 | `sensor.<name>_learned_night_load` | diagnostic: what the house typically draws at night, learned by the controller from the last seven nights. For information only, no decision depends on it. **Disabled by default** |
-| `sensor.<name>_control_quality` | diagnostic: *Stable*, *Changing mode often* (six or more changes between charging, discharging and standby within 30 minutes), *Venus does less than commanded* (under 70 % of a standing command for six ticks), with the reason where it is known while charging: *Cells cold* (below 20 °C), *Cells warm* (from 40 °C) or *Nearly full* (from 90 %) – in each of them the battery management of the Venus cuts the charge current, see [Why the Venus charges less than commanded](#why-the-venus-charges-less-than-commanded), *Venus does not respond* (nothing at all for six ticks), *Collecting data*, *Paused*. Attributes: the mode changes in the window, the share of the command the Venus follows, the cell temperatures if known, and what the controller has learned about the reporting of the surplus sensor. It changes no decision; in dry run only the mode changes are judged |
+| `sensor.<name>_control_quality` | diagnostic: *Stable*, *Changing mode often* (six or more changes between charging, discharging and standby within 30 minutes), *Venus does less than commanded* (under 70 % of a standing command for six ticks), with the reason where it is known while charging: *Cells cold* (below 20 °C), *Cells warm* (from 40 °C) or *Nearly full* (from 90 %) – in each of them the battery management of the Venus cuts the charge current, see [Why the Venus charges less than commanded](https://github.com/prusuino/ha_venus_surplus_control#why-the-venus-charges-less-than-commanded), *Venus does not respond* (nothing at all for six ticks), *Collecting data*, *Paused*. Attributes: the mode changes in the window, the share of the command the Venus follows, the cell temperatures if known, and what the controller has learned about the reporting of the surplus sensor. It changes no decision; in dry run only the mode changes are judged |
 | number **Manual discharge target SoC** | where the button **Manual discharge to target SoC** stops (12–100 %, default 50). Only for that button: the automatic control always discharges down to 12 %, and it has nothing to do with charging |
 | number **Parallel charging on forecast from surplus of** | surplus the remaining-forecast rule asks for before the Venus may charge in parallel (default 2500 W, 500–5000 W). Lower it for a small PV system |
 | number **Charge from surplus of** | headroom (surplus minus the charging buffer) from which charging starts (default 400 W, 100–1500 W). Lower it to start on a small surplus |
@@ -214,7 +214,7 @@ All power values are in watts. "Surplus" always means PV production minus house 
 **Buttons.**
 - *Manual charge:* charges at the maximum AC charge command until you stop it. It ignores the surplus, so it may draw from the grid.
 - *Manual discharge:* discharges at the maximum discharge power until you stop it or the Venus is empty. It ignores the house demand, so it may export.
-- *Manual discharge to target SoC:* the same, but it stops by itself at the *Manual discharge target SoC* and puts the Venus into standby. See [Discharge to a target SoC](#discharge-to-a-target-soc).
+- *Manual discharge to target SoC:* the same, but it stops by itself at the *Manual discharge target SoC* and puts the Venus into standby. See [Discharge to a target SoC](https://github.com/prusuino/ha_venus_surplus_control#discharge-to-a-target-soc).
 - *Manual stop:* standby, and it stays there.
 - *Back to auto:* ends any manual state and hands control back.
 
@@ -255,7 +255,7 @@ The four manual buttons switch the manual override on; only *Back to auto* (or t
 **Venus charges from first battery SoC** – 0–100 %, default 85 %. Only with a first battery.
 - *What it does:* below this level of the first battery the Venus leaves the surplus to it. From this level on the Venus charges from whatever surplus is left. Once charging, it keeps going until the first battery is 5 points below the value.
 - *Why it is there:* the first battery sits on the PV inverter and charges directly from the panels, without the detour over AC. The Venus charges over AC and loses about 10 % more on the way in and out. So the first battery should fill first, and the Venus takes what it cannot use. 85 % rather than 100 %, because batteries charge slowly near the top and surplus would be exported meanwhile.
-- *Exceptions:* the Venus charges earlier in two cases, see [How it decides](#how-it-decides): parallel charging on days with plenty of sun, and a first battery that takes nothing (in standby, limited or faulty).
+- *Exceptions:* the Venus charges earlier in two cases, see [How it decides](https://github.com/prusuino/ha_venus_surplus_control#how-it-decides): parallel charging on days with plenty of sun, and a first battery that takes nothing (in standby, limited or faulty).
 - *When to change:* set it to 0 if the Venus should never wait for the first battery, for example because something else manages that battery. Lower it if surplus goes to the grid while the first battery slowly fills its last percent.
 
 **Charge in parallel from daily forecast** – 0–200 kWh, default 45 kWh. Only with a forecast sensor.
@@ -282,7 +282,7 @@ The four manual buttons switch the manual override on; only *Back to auto* (or t
 
 **Carry on without the first battery when its readings are missing** – off by default. While the power or SoC of the first battery is unavailable, the controller has no complete picture: it sends no commands and puts the Venus into standby. That is right for a short outage, but not for a first battery you switch off for a while, because the Venus would stand by for as long as it is off. With this option on, the controller waits 5 minutes and then runs the Venus alone, as if no first battery were set up; a repair notice says so. As soon as the readings return, the first battery counts again. Leave it off if your surplus sensor is a grid meter and the battery may keep working while its sensors are gone (an integration that drops out, for example): the Venus could then discharge into it.
 
-**First battery: reserve** – the minimum SoC at which your inverter stops discharging it, as a sensor, number or helper. See [When the first battery counts as empty](#when-the-first-battery-counts-as-empty). Leave empty if you never change it or if your battery may go down to 0 %.
+**First battery: reserve** – the minimum SoC at which your inverter stops discharging it, as a sensor, number or helper. See [When the first battery counts as empty](https://github.com/prusuino/ha_venus_surplus_control#when-the-first-battery-counts-as-empty). Leave empty if you never change it or if your battery may go down to 0 %.
 
 **PV forecast for today / remaining today** – in kWh, for example from Solcast or Forecast.Solar. Both optional. Without them the first battery always goes first, apart from the two exceptions above.
 
@@ -292,15 +292,15 @@ The four manual buttons switch the manual override on; only *Back to auto* (or t
 
 ### Configure: limits
 
-**Maximum AC charge command** – 100–3600 W, default 1200 W. The highest charge power the controller sends: what your Venus and the circuit it is plugged into allow. Most models take 2500 W or less; check the data sheet of yours before you raise it. A Venus A takes about 1000 W from the grid whatever the command says, so 1000 W is the right value for it (see [Why the Venus charges less than commanded](#why-the-venus-charges-less-than-commanded)).
+**Maximum AC charge command** – 100–3600 W, default 1200 W. The highest charge power the controller sends: what your Venus and the circuit it is plugged into allow. Most models take 2500 W or less; check the data sheet of yours before you raise it. A Venus A takes about 1000 W from the grid whatever the command says, so 1000 W is the right value for it (see [Why the Venus charges less than commanded](https://github.com/prusuino/ha_venus_surplus_control#why-the-venus-charges-less-than-commanded)).
 
-Both this limit and *Maximum discharge command* also stop at the maximum of the number entity the command is written to: Home Assistant refuses a value above it, and the command would never reach the Venus. The Venus has limits of its own as well: the maximum charge and discharge power set in the Marstek app (800 W or the full power of the model), and what its battery management allows at the moment (see [Why the Venus charges less than commanded](#why-the-venus-charges-less-than-commanded)). A command above them is accepted and cut by the device, and *Control quality* then shows *Venus does less than commanded*.
+Both this limit and *Maximum discharge command* also stop at the maximum of the number entity the command is written to: Home Assistant refuses a value above it, and the command would never reach the Venus. The Venus has limits of its own as well: the maximum charge and discharge power set in the Marstek app (800 W or the full power of the model), and what its battery management allows at the moment (see [Why the Venus charges less than commanded](https://github.com/prusuino/ha_venus_surplus_control#why-the-venus-charges-less-than-commanded)). A command above them is accepted and cut by the device, and *Control quality* then shows *Venus does less than commanded*.
 
 **Maximum AC charge + own PV** – default 1400 W. With own PV the Venus charges from two sides and has an upper limit for both together (check the data sheet of your model); the controller lowers the AC command so that the sum stays below this. Without own PV set it to the same value as the AC charge command.
 
 **Maximum discharge command** – 200–3600 W, default 1000 W. What your Venus can deliver and what you are allowed to feed in at the plug; most models deliver 2500 W or less. For a Venus A the manufacturer gives 1200 W (the app offers 800 W or 1200 W); mine delivered 983 W at a 1000 W command, 1185 W at 1200 W and 1382 W at 1500 W, the last one above the rated power. It is the upper end of *Maximum discharge power* on the device page.
 
-**Feed-in limit at the plug** – None, 600 W, 800 W or your own value. See [Feed-in limit at the plug](#feed-in-limit-at-the-plug).
+**Feed-in limit at the plug** – None, 600 W, 800 W or your own value. See [Feed-in limit at the plug](https://github.com/prusuino/ha_venus_surplus_control#feed-in-limit-at-the-plug).
 
 **Decision interval** – 15–120 s, default 30 s. How often the controller samples and decides. Shorter reacts faster and writes more often to the Venus; I would not go below 30 s without a reason.
 
@@ -375,7 +375,7 @@ Provided **as-is, without any warranty**. The integration writes charge and disc
 
 ## License
 
-MIT – see [LICENSE](LICENSE).
+MIT – see [LICENSE](https://github.com/prusuino/ha_venus_surplus_control/blob/main/LICENSE).
 
 ## Related projects
 
