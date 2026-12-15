@@ -15,16 +15,20 @@ A Home Assistant integration that runs a **Marstek Venus** battery from your PV 
 
 ## Highlights
 
-- **Charge from real surplus only** – AC charging follows the surplus in 100 W steps, less a buffer you set, capped so that AC charge plus the Venus' own PV stay below the device limit. While your first battery (BYD, Pylontech, …) is still absorbing the surplus, the Venus waits. When the first battery stands at its own charge limit, the Venus takes what it leaves; the limit is recognised by itself, without a setting. On a good solar day ("Venus first") it may start early in parallel: when today's forecast is above a threshold you set, or when the remaining forecast or a projection of the current surplus shows that both will fill up.
-- **Discharge against house demand only** – from 100 W up to your discharge limit, with hysteresis, a reserve and an export guard that follow the demand: in 50 W steps a step below the demand while a first battery covers the rest, in 10 W steps close to the demand when the Venus is the only source, so that a house drawing 200 W at night is served as well as one drawing 2 kW. With a first battery, only while it is already delivering, empty, or delivering nothing at all. "Empty" can follow the reserve you set on your inverter.
-- **Standby otherwise** – and the two batteries do not charge each other: while the Venus charges, a first battery that starts to discharge a little lowers the charge command and a larger discharge stops the charge; while the Venus discharges, it stops as soon as the first battery charges.
-- **RS485 watchdog** – the Venus firmware drops the RS485 control mode and resets its power registers on restarts, app or cloud access. The watchdog restores the control mode and the last command: every five minutes, and at once when the control mode drops, when the Venus comes back after a restart or a lost connection, or when the control mode is found off as the integration starts (switched off in the app in the meantime).
-- **Discharge cap** – a ceiling you set from the dashboard that every command respects and that is enforced again when the app or a firmware reset raises the register.
-- **Modbus self-heal** – reloads the Marstek Venus Modbus integration after a long connection loss.
-- **Safe on bad data** – missing readings, a lost Modbus link or a surplus sensor that has fallen silent put the Venus into standby instead of letting it act on old values; a repair notice says which.
-- **Dry run** – new entries start in dry run: the controller decides and writes every command it *would* send to the logbook, but touches nothing. Switch it off when the decisions look right.
-- **Manual buttons** – charge, discharge, discharge down to a target SoC, stop and back to auto.
-- **Diagnostics** – target mode, reason and the decision in words, every value behind it as attributes, a *Control quality* sensor that says when the Venus does less than commanded and why, a diagnostics download, and a logbook line for every command with its reasons.
+- **Next to a first battery or alone**: the Venus waits while an inverter-coupled battery still absorbs the surplus, and the two never charge each other
+- **Charge from real surplus only**: AC charging follows the PV surplus in 100 W steps, less a buffer you set
+- **Discharge against house demand only**: from 100 W up to your limit, with a reserve and an export guard that follow the demand
+- **Venus first on good solar days**: it may start early in parallel when the forecast or the current surplus shows that both batteries will fill up
+- **RS485 watchdog**: restores the control mode and the last command after restarts, app or cloud access
+- **Safe on bad data**: missing or old readings put the Venus into standby, and a repair notice says which
+- **Dry run**: a new entry decides and logs every command it would send, but touches nothing until you switch it off
+- **Card, manual buttons and diagnostics**: a dashboard card, buttons to charge, discharge and stop by hand, and the reason for every decision
+
+![Example dashboard with the decision and its reason, the measurements, the coordination with the primary battery, the controls and the limits](docs/dashboard.png)
+
+[![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_venus_surplus_control&category=integration)
+
+The Venus firmware drops the RS485 control mode and resets its power registers on restarts, app or cloud access. The watchdog restores the control mode and the last command: every five minutes, and at once when the control mode drops, when the Venus comes back after a restart or a lost connection, or when the control mode is found off as the integration starts (switched off in the app in the meantime).
 
 This is the control logic that has run on my Venus A next to an inverter-coupled battery since summer 2026 as a YAML package, rebuilt as an integration so that it needs no YAML and no helpers.
 
@@ -35,49 +39,7 @@ This is the control logic that has run on my Venus A next to an inverter-coupled
 - Optional: power, SoC and reserve (minimum SoC) of your first battery, a PV forecast for today and the remaining day in kWh (for example Solcast), the Venus' MPPT power sensors (A/D), its total capacity, the Modbus connection sensor.
 - Home Assistant 2025.4 or newer.
 
-## Installation
-
-### Home Assistant Marketplace (recommended)
-
-1. Open **Settings → Marketplace** (Home Assistant 2026.11 or newer; on older versions open **HACS**), search for **"Marstek Venus Surplus Control"** and download it — or use the button, which opens the integration directly in your Marketplace:
-
-   [![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_venus_surplus_control&category=integration)
-
-2. Restart Home Assistant.
-
-The integration is listed in the Marketplace default catalog (formerly the HACS default store), so no custom repository is needed.
-
-### Manual
-
-1. Copy the `custom_components/venus_surplus` folder into your Home Assistant `config/custom_components/` directory.
-2. Restart Home Assistant.
-
-## Setup
-
-Settings → Devices & services → Add integration → **Marstek Venus Surplus Control**.
-
-1. **Required**: a name, your surplus sensor, and the seven Venus entities (Force Mode, two power numbers, RS485 switch, SoC, AC power, inverter state). The Venus entities are filled in from the Marstek Venus Modbus integration where they are found, whatever language or names they have; check them and change any that does not fit. Check the sign of the AC power sensor: positive must mean the Venus is *delivering* into the house; tick the invert box otherwise.
-2. **Optional**: the Venus' MPPT sensors and capacity (suggested as well, together with the Modbus connection sensor and the Modbus config entry; MPPT inputs your model does not have are left out), your first battery's power (positive = discharging; tick invert if yours is the other way round) and SoC, its reserve if you change it now and then (a sensor, a number or a helper – see below), the forecasts, the Modbus connection sensor and the Modbus config entry (for the self-heal reload), and the device limits (AC charge 1200 W, total 1400 W, discharge 1000 W for a Venus A – raise them for a D or E) and the feed-in limit at the plug (see below).
-
-Everything can be changed later under **Configure**.
-
-### Without a first battery
-
-The Venus can be your only storage. Leave **First battery: power**, **SoC** and **reserve** empty in the setup, and the controller works with the Venus alone:
-
-- **Charging** starts as soon as the surplus minus the *Charging buffer* reaches *Charge from surplus of* (default 400 W). The Venus waits for nothing.
-- **Discharging** follows the house demand whenever the house imports and the Venus is above its SoC protection.
-- **Standby** otherwise.
-
-The settings that refer to a first battery have no effect then: *Venus charges from first battery SoC*, *Charge in parallel from daily forecast*, *First battery capacity* and the cross-charging protection. The forecast sensors are not needed either. Everything else works the same: the charging buffer, the reaction, the device limits, the feed-in limit at the plug, the watchdog and the manual buttons.
-
-If you add a battery to your inverter later, pick its two sensors under **Configure** and the coordination is on.
-
-If you have a first battery but switch it off now and then, keep its sensors and tick **Carry on without the first battery when its readings are missing** under Configure: the Venus then works alone while the battery is off.
-
 ## Entities
-
-![Example dashboard with the decision and its reason, the measurements, the coordination with the primary battery, the controls and the limits](docs/dashboard.png)
 
 | Entity | Meaning |
 |---|---|
@@ -334,9 +296,104 @@ The controller needs nothing for this: it decides on the power the Venus really 
 
 There is a limit of the model as well. My Venus A takes about 1010 W at the plug at any charge command from 1000 to 1400 W, and just the same in the manual mode of the Marstek app set to 1500 W; in six months it never took more, in summer or in winter. Its own PV comes on top of that inside the battery. A command above what the model takes does no harm, but below 70 % of the command *Control quality* shows *Venus does less than commanded* for good, so set *Maximum AC charge command* to what your model really takes.
 
+## Automations
+
+The switches, the buttons and the binary sensors work in automations like any other entity, and every command of the controller fires the event `venus_surplus_command`. Two examples for a controller named "Venus"; replace `venus` with the name of yours.
+
+**Keep what is in the Venus for the evening** (the switch *Charge only* does not switch itself off, so the automation does both):
+
+```yaml
+alias: Venus charge only in the early evening
+triggers:
+  - trigger: time
+    at: "17:00:00"
+    id: "on"
+  - trigger: time
+    at: "21:00:00"
+    id: "off"
+actions:
+  - action: "switch.turn_{{ trigger.id }}"
+    target:
+      entity_id: switch.venus_charge_only
+```
+
+**A word when a discharge to the target SoC has ended** (event trigger):
+
+```yaml
+alias: Venus has reached the target SoC
+triggers:
+  - trigger: event
+    event_type: venus_surplus_command
+    event_data:
+      reason: target_soc_reached
+actions:
+  - action: persistent_notification.create
+    data:
+      message: "The Venus has reached the target SoC and stands by. Press Back to auto to hand control back."
+```
+
+## Installation
+
+### Home Assistant Marketplace (recommended)
+
+1. Open **Settings → Marketplace** (Home Assistant 2026.11 or newer; on older versions open **HACS**), search for **"Marstek Venus Surplus Control"** and download it — or use the button, which opens the integration directly in your Marketplace:
+
+   [![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_venus_surplus_control&category=integration)
+
+2. Restart Home Assistant.
+
+The integration is listed in the Marketplace default catalog (formerly the HACS default store), so no custom repository is needed.
+
+### Manual
+
+1. Copy the `custom_components/venus_surplus` folder into your Home Assistant `config/custom_components/` directory.
+2. Restart Home Assistant.
+
+## Setup
+
+Settings → Devices & services → Add integration → **Marstek Venus Surplus Control**.
+
+1. **Required**: a name, your surplus sensor, and the seven Venus entities (Force Mode, two power numbers, RS485 switch, SoC, AC power, inverter state). The Venus entities are filled in from the Marstek Venus Modbus integration where they are found, whatever language or names they have; check them and change any that does not fit. Check the sign of the AC power sensor: positive must mean the Venus is *delivering* into the house; tick the invert box otherwise.
+2. **Optional**: the Venus' MPPT sensors and capacity (suggested as well, together with the Modbus connection sensor and the Modbus config entry; MPPT inputs your model does not have are left out), your first battery's power (positive = discharging; tick invert if yours is the other way round) and SoC, its reserve if you change it now and then (a sensor, a number or a helper – see above), the forecasts, the Modbus connection sensor and the Modbus config entry (for the self-heal reload), and the device limits (AC charge 1200 W, total 1400 W, discharge 1000 W for a Venus A – raise them for a D or E) and the feed-in limit at the plug (see above).
+
+Everything can be changed later under **Configure**.
+
+### Without a first battery
+
+The Venus can be your only storage. Leave **First battery: power**, **SoC** and **reserve** empty in the setup, and the controller works with the Venus alone:
+
+- **Charging** starts as soon as the surplus minus the *Charging buffer* reaches *Charge from surplus of* (default 400 W). The Venus waits for nothing.
+- **Discharging** follows the house demand whenever the house imports and the Venus is above its SoC protection.
+- **Standby** otherwise.
+
+The settings that refer to a first battery have no effect then: *Venus charges from first battery SoC*, *Charge in parallel from daily forecast*, *First battery capacity* and the cross-charging protection. The forecast sensors are not needed either. Everything else works the same: the charging buffer, the reaction, the device limits, the feed-in limit at the plug, the watchdog and the manual buttons.
+
+If you add a battery to your inverter later, pick its two sensors under **Configure** and the coordination is on.
+
+If you have a first battery but switch it off now and then, keep its sensors and tick **Carry on without the first battery when its readings are missing** under Configure: the Venus then works alone while the battery is off.
+
 ## Dry run and first days
 
 Leave **dry run** on for a day or two. The logbook (filter "Venus Surplus") shows every command with its reasons; `sensor.<name>_last_decision` shows the values. When the decisions match what you expect, switch dry run off. The controller then writes its standing decision to the Venus right away.
+
+## Removal
+
+1. Switch **dry run** on or put the Venus into standby yourself first if a command is running: the integration sends no final command when it is removed.
+2. **Settings → Devices & services → Marstek Venus Surplus Control**, open the entry's menu (⋮) and choose **Delete**. The entities, their history, the device and the persisted controller state go with the entry.
+3. Remove the integration itself in the **Marketplace** (or HACS; it was added from a link), then restart Home Assistant. With a manual installation, delete `custom_components/venus_surplus` instead. The Marstek Venus Modbus integration is not affected.
+
+## Troubleshooting
+
+- **The controller decides, but the Venus does nothing.** A new entry starts in dry run: every command goes to the logbook only. Switch **Dry run** off when the decisions look right (see [Dry run and first days](https://github.com/prusuino/ha_venus_surplus_control#dry-run-and-first-days)).
+- **The controller does nothing after I used a manual button.** The four manual buttons switch the **Manual override** on, and the controller pauses until you press **Back to auto** or switch the override off.
+- **The decisions do not match what the house is doing.** Check the signs under **Configure**: the surplus sensor is positive while there is surplus (or the grid-meter box is ticked), the AC power of the Venus is positive while it delivers into the house, and the power of the first battery is positive while it discharges (see [Configure: entities](https://github.com/prusuino/ha_venus_surplus_control#configure-entities)).
+- **The Venus stands by and the reason reads incomplete data.** A reading is missing, the Modbus connection is down or the surplus sensor has fallen silent. After about five minutes a notice under **Settings → Repairs** names the entities (see [Repairs](https://github.com/prusuino/ha_venus_surplus_control#repairs)).
+- **The Venus never discharges.** Check the switch **Charge only**, which does not switch itself off, and the SoC of the Venus: it does not discharge below 12 % and resumes at 15 %. Next to a first battery the Venus also waits until that one delivers, is empty or delivers nothing at all (see [How it decides](https://github.com/prusuino/ha_venus_surplus_control#how-it-decides)).
+- **The Venus takes less than commanded.** Its own battery management cuts the charge current by cell temperature and state of charge, and the model has a limit of its own (see [Why the Venus charges less than commanded](https://github.com/prusuino/ha_venus_surplus_control#why-the-venus-charges-less-than-commanded)).
+- **The Venus drops to 0 W for a moment and carries on.** That is the Venus, not the controller: see "Short pauses" under [Repairs](https://github.com/prusuino/ha_venus_surplus_control#repairs).
+- **The Venus drops off Modbus at regular intervals.** Look at its firmware first (see [Repairs](https://github.com/prusuino/ha_venus_surplus_control#repairs)), and make sure that no second tool talks to it: the Venus accepts one Modbus client.
+- **The card is not in the card picker, or its chart stays empty.** The card file has to be registered as a resource once, followed by a reload of the page; the chart reads the history of the AC power and SoC sensors from the recorder (see [Dashboard card](https://github.com/prusuino/ha_venus_surplus_control#dashboard-card)).
+- **Something else.** See [Diagnostics and debug log](https://github.com/prusuino/ha_venus_surplus_control#diagnostics-and-debug-log) and attach the debug log and the diagnostics download to an [issue](https://github.com/prusuino/ha_venus_surplus_control/issues).
 
 ## Diagnostics and debug log
 
@@ -358,12 +415,6 @@ Three notices can appear under **Settings → Repairs**; each disappears by itse
 If the Venus drops off Modbus at regular intervals, look at its firmware first: EMS firmware 150 has been reported to stop answering about every half hour, and a later version to end that.
 
 **Short pauses are the Venus, not the controller.** A Venus A goes to standby by itself every now and then while a command stands, and carries on a moment later: for about a minute while discharging, for about 20 seconds while charging, a quarter to half an hour apart (measured on firmware V151, over several days and with two different controllers; the length of the pause did not depend on who was controlling). Near a full battery the pauses come more often. The control mode stays on and nothing is lost: the controller sends the command again at its next tick, and the first battery or the grid covers the gap. In a chart this shows as the Venus dropping to 0 W for a moment; *Control quality* stays *Stable*, because one pause is not six ticks without an answer.
-
-## Removal
-
-1. Switch **dry run** on or put the Venus into standby yourself first if a command is running: the integration sends no final command when it is removed.
-2. **Settings → Devices & services → Marstek Venus Surplus Control**, open the entry's menu (⋮) and choose **Delete**. The entities, their history, the device and the persisted controller state go with the entry.
-3. Remove the integration itself in the **Marketplace** (or HACS; it was added from a link), then restart Home Assistant. With a manual installation, delete `custom_components/venus_surplus` instead. The Marstek Venus Modbus integration is not affected.
 
 ## Quality scale
 
