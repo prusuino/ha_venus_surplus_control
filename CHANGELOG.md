@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1 — 2026-12-15
+
+- **README rewritten.** Short highlights at the top, the features as chapters of their own before the installation, then automations and troubleshooting. All links are full links, so they also work where the README is shown outside GitHub.
+- Nothing changes in how the integration works.
+
 ## 1.7.0 — 2026-12-12
 
 - **New switch *Charge only*.** While it is on, the Venus never discharges: a running discharge stops at the next decision and no load starts one. Charging is decided exactly as before. Off by default, and it stays on until you switch it off, so it suits an automation or a few hours by hand, for example while a machine with a restless consumption is running. The reaction *Base load* does a similar thing by itself. Idea from @VIMVa (#4).
