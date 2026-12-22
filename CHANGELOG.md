@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.2 — 2026-12-22
+
+- **Fixed: *Manual stop* pressed while the controller was just sending a command could leave the Venus charging or discharging with nobody in control.** Commands are now sent strictly one after the other, and a standby that does not arrive is sent again.
+- **Fixed: with *Manual override* switched on, the watchdog put the previous charge or discharge command back after a few minutes.** The switch now really hands the Venus over; commands from the manual buttons are still restored.
+- **Fixed: switching on *Dry run*, or disabling or removing the integration, left the last command running.** The Venus is now put into standby if it runs on a command of the controller. A reload or a restart of Home Assistant does not interrupt it.
+- A command that gets no answer is given up after 30 seconds instead of holding up everything after it.
+
 ## 1.7.1 — 2026-12-15
 
 - **README rewritten.** Short highlights at the top, the features as chapters of their own before the installation, then automations and troubleshooting. All links are full links, so they also work where the README is shown outside GitHub.

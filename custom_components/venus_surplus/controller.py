@@ -5,6 +5,7 @@ firmware drops them, enforces the discharge cap and reloads the Modbus
 integration after a long connection loss."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import deque
 from dataclasses import dataclass, field, replace
@@ -123,10 +124,24 @@ MODBUS_DOMAIN = "marstek_modbus"  # the integration whose entities this controll
 # minutes at the default tick) is named under Settings > Repairs.
 NOT_RESPONDING_ISSUE_TICKS = 20
 assert NOT_RESPONDING_ISSUE_TICKS >= FOLLOW_TICKS
+# A service call that takes longer is given up. The commands wait for each
+# other, so one that never returns must not keep Manual stop waiting.
+CALL_TIMEOUT_S = 30
 
 
 def signal_update(entry_id: str) -> str:
     return f"{DOMAIN}_{entry_id}_update"
+
+
+def _stored_command(data: dict[str, Any]) -> str | None:
+    """The controller's own command that stood when the state was stored. An
+    earlier version did not store it: outside a dry run it is the remembered
+    one."""
+    if "command" in data:
+        return data["command"]
+    if (data.get("settings") or {}).get("dry_run", True):
+        return None
+    return engine.state_from_dict(data.get("state")).expected_mode()
 
 
 @dataclass
@@ -198,6 +213,19 @@ class VenusController:
         self._night_medians: list[float] = []
         self.quality = QualityTracker()
         self._watchdog_queued = False
+        # Tick, buttons, settings, watchdog and cap guard write one after the
+        # other: a command is two writes, and another one in between them
+        # would leave the Venus in a mode nobody decided. Held only by the
+        # outer methods; what they call (`_tick_locked`, `_write`, ...) runs
+        # with the lock already taken.
+        self._lock = asyncio.Lock()
+        self._tick_waiting = False
+        self._stopped = False
+        # The command of this controller that the Venus was last given:
+        # charge | discharge | standby, or None when it has none (dry run, or
+        # the manual override switch handed the Venus over).
+        self._command: str | None = None
+        self._standby_seen = True  # the force mode has shown the standby that was sent last
         self._surplus_silent = False
         self.silence = SilenceWatch()  # when the surplus sensor has been silent for too long, see silence.py
 
@@ -324,6 +352,7 @@ class VenusController:
             for k, v in st.items():
                 if hasattr(self.settings, k):
                     setattr(self.settings, k, v)
+            self._command = _stored_command(data)
             self.status.watchdog_restores = int(data.get("watchdog_restores", 0))
             self._pv_seen = {e for e in data.get("pv_seen") or [] if isinstance(e, str)}
             self._night_medians = [float(v) for v in data.get("night_load") or [] if isinstance(v, (int, float))][-NIGHT_LOAD_NIGHTS:]
@@ -340,6 +369,7 @@ class VenusController:
         if self._cfg(CONF_CONNECTION):
             self._unsub.append(async_track_state_change_event(self.hass, [self._cfg(CONF_CONNECTION)], self._connection_changed))
         self._unsub.append(async_track_state_change_event(self.hass, [self._cfg(CONF_DISCHARGE_POWER)], self._discharge_register_changed))
+        self._unsub.append(async_track_state_change_event(self.hass, [self._cfg(CONF_FORCE_MODE)], self._force_mode_changed))
         # The control mode is already off (switched off in the app, or the Venus
         # restarted while this integration was not running): no change will be
         # reported, so the watchdog is asked to look now.
@@ -348,11 +378,41 @@ class VenusController:
             self._watchdog_soon()
         self.hass.async_create_task(self._tick(dt_util.utcnow()))
 
-    async def async_stop(self) -> None:
+    async def async_stop(self, final: bool = False) -> None:
+        """Unload. With `final` nobody takes over (the entry was disabled):
+        the Venus is put into standby if it runs on a command of this
+        controller. On a reload the command stands, the next start carries on
+        with it."""
         for u in self._unsub:
             u()
         self._unsub.clear()
-        await self._save()
+        async with self._lock:  # a command being written is finished first
+            if final:
+                await self._end_own_command("the integration was disabled")
+            self._stopped = True  # what still waits for the lock must not write any more
+            await self._save()
+
+    async def async_remove(self) -> None:
+        """The entry was deleted (and unloaded before): end the command it
+        left standing, then delete what was stored."""
+        data = await self._store.async_load()
+        if isinstance(data, dict):
+            self._command = data.get("command")
+            await self._end_own_command("the integration was removed")
+        await self._store.async_remove()
+
+    async def _end_own_command(self, why: str) -> None:
+        """Put the Venus into standby if a charge or discharge command of
+        this controller stands, because nobody will end it later. A Venus the
+        controller never wrote to, or that was handed over, is left alone."""
+        command = self._command
+        if command in (MODE_CHARGE, MODE_DISCHARGE):
+            self.state.last_charge_power = self.state.last_charge_target = self.state.last_discharge_power = 0
+            self.settings.discharge_target_active = False
+            await self._write(MODE_STANDBY, 0)
+            await self._log(f"-> STANDBY | {why}, ending the running {command} command")
+            self.status.last_command, self.status.last_command_power, self.status.last_command_time = MODE_STANDBY, 0, dt_util.utcnow()
+        self._command = None
 
     async def _save(self) -> None:
         await self._store.async_save(
@@ -377,6 +437,7 @@ class VenusController:
                     "charge_only": self.settings.charge_only,
                     "dry_run": self.settings.dry_run,
                 },
+                "command": self._command,
                 "watchdog_restores": self.status.watchdog_restores,
                 "pv_seen": sorted(self._pv_seen),
                 "night_load": [round(v) for v in self._night_medians],
@@ -385,13 +446,25 @@ class VenusController:
         )
 
     async def async_set_setting(self, key: str, value: Any) -> None:
-        setattr(self.settings, key, value)
-        if key == "manual_override" and not value:
-            self.settings.discharge_target_active = False  # handing back cancels the run to the target
-        await self._save()
-        self._notify()
-        if key in ("manual_override", "charge_only", "discharge_cap_w"):
-            await self._tick(dt_util.utcnow())
+        async with self._lock:
+            if self._stopped:
+                return
+            before = getattr(self.settings, key)
+            setattr(self.settings, key, value)
+            if key == "manual_override" and not value:
+                self.settings.discharge_target_active = False  # handing back cancels the run to the target
+            elif key == "manual_override" and not before:
+                # The switch hands the Venus over: no command stands any more
+                # that the watchdog could restore against what is set by hand.
+                # The buttons switch the override on with a command of their own.
+                self.state.last_charge_power = self.state.last_charge_target = self.state.last_discharge_power = 0
+                self._command = None
+            elif key == "dry_run" and value and not before:
+                await self._end_own_command("dry run was switched on")
+            await self._save()
+            self._notify()
+            if key in ("manual_override", "charge_only", "discharge_cap_w"):
+                await self._tick_locked()
 
     def _notify(self) -> None:
         async_dispatcher_send(self.hass, signal_update(self.entry.entry_id))
@@ -595,6 +668,20 @@ class VenusController:
 
     # ------------------------------------------------------------------ master tick
     async def _tick(self, now: datetime) -> None:
+        if self._tick_waiting:
+            return  # one is waiting for a slow write already; two at once would count twice
+        self._tick_waiting = True
+        try:
+            await self._lock.acquire()
+        finally:
+            self._tick_waiting = False
+        try:
+            if not self._stopped:
+                await self._tick_locked()
+        finally:
+            self._lock.release()
+
+    async def _tick_locked(self) -> None:
         now = dt_util.utcnow()
         self._last_master_run = now
         inputs = self.inputs(now)
@@ -643,6 +730,7 @@ class VenusController:
         else:
             self.issues.clear("inputs_missing")
         changed_state = decision.state != self.state
+        command_before = self._command
         self.state = decision.state
         self.status.target_mode = decision.target_mode
         self.status.reason = decision.reason
@@ -651,7 +739,7 @@ class VenusController:
         self.status.decided_at = now
         if decision.command:
             await self._execute(decision.command, decision.power, decision.reason, decision.values)
-        if changed_state:
+        if changed_state or self._command != command_before:
             await self._save()
         self._notify()
 
@@ -685,11 +773,12 @@ class VenusController:
             return
         self.settings.discharge_target_active = False
         self.state.last_charge_power = self.state.last_charge_target = self.state.last_discharge_power = 0
-        await self._save()
         if self.settings.dry_run:
+            await self._save()
             await self._log(f"-> DRY RUN TARGET SOC REACHED | soc={soc:.1f}% <= {target}% | would stand by")
         else:
             await self._write(MODE_STANDBY, 0)
+            await self._save()
             await self._log(f"-> TARGET SOC REACHED: STANDBY | soc={soc:.1f}% <= {target}% | manual_override stays on")
         self.hass.bus.async_fire(EVENT_COMMAND, {"entry_id": self.entry.entry_id, "command": MODE_STANDBY, "power": 0, "reason": "target_soc_reached", "dry_run": self.settings.dry_run})
         self.status.reason = "target_soc_reached"
@@ -715,6 +804,8 @@ class VenusController:
         self.hass.bus.async_fire(EVENT_COMMAND, {"entry_id": self.entry.entry_id, "command": command, "power": power, "reason": reason, "dry_run": False})
 
     async def _write(self, command: str, power: int) -> None:
+        self._command = command
+        self._standby_seen = False
         if command == MODE_CHARGE:
             await self._call("number", "set_value", {"entity_id": self._cfg(CONF_CHARGE_POWER), "value": power})
             await self._call("select", "select_option", {"entity_id": self._cfg(CONF_FORCE_MODE), "option": MODE_CHARGE})
@@ -723,12 +814,15 @@ class VenusController:
             await self._call("select", "select_option", {"entity_id": self._cfg(CONF_FORCE_MODE), "option": MODE_DISCHARGE})
         else:
             await self._call("select", "select_option", {"entity_id": self._cfg(CONF_FORCE_MODE), "option": MODE_STANDBY})
+            sel = self.hass.states.get(self._cfg(CONF_FORCE_MODE))
+            self._standby_seen = self._standby_seen or (sel is not None and sel.state == MODE_STANDBY)
 
     async def _call(self, domain: str, service: str, data: dict) -> None:
         try:
-            await self.hass.services.async_call(domain, service, data, blocking=True)
+            async with asyncio.timeout(CALL_TIMEOUT_S):
+                await self.hass.services.async_call(domain, service, data, blocking=True)
         except Exception as err:  # noqa: BLE001 - a failed Modbus write must not stop the controller
-            _LOGGER.warning("%s.%s on %s failed: %s", domain, service, data.get("entity_id"), err)
+            _LOGGER.warning("%s.%s on %s failed: %s", domain, service, data.get("entity_id"), str(err) or type(err).__name__)
 
     async def _log(self, message: str) -> None:
         _LOGGER.info("%s: %s", self.entry.title, message)
@@ -740,6 +834,11 @@ class VenusController:
         write the command; auto stops the Venus and hands back to the master.
         Every button ends a running discharge to the target SoC, except the
         one that starts it."""
+        async with self._lock:
+            if not self._stopped:
+                await self._manual_locked(action)
+
+    async def _manual_locked(self, action: str) -> None:
         p = self.params()
         to_target = action == "discharge_target"
         self.settings.discharge_target_active = to_target
@@ -752,7 +851,7 @@ class VenusController:
             await self._save()
             await self._log("-> AUTO MODE | manual_override=off")
             self._notify()
-            await self._tick(dt_util.utcnow())
+            await self._tick_locked()
             return
         self.settings.manual_override = True
         if action == "charge":
@@ -776,6 +875,7 @@ class VenusController:
             await self._log(f"-> DRY RUN MANUAL {cmd.upper()} {power}W | manual_override=on{note}")
         else:
             await self._write(cmd, power)
+            await self._save()
             await self._log(f"-> MANUAL {cmd.upper()} {power}W | manual_override=on{note}")
         self.status.target_mode = "paused"
         if to_target:
@@ -820,6 +920,14 @@ class VenusController:
             self._watchdog_soon()
 
     @callback
+    def _force_mode_changed(self, event: Event[EventStateChangedData]) -> None:
+        """The standby has arrived. A force mode that changes after that was
+        changed by somebody else, not lost on the way."""
+        new = event.data.get("new_state")
+        if new is not None and new.state == MODE_STANDBY:
+            self._standby_seen = True
+
+    @callback
     def _watchdog_soon(self) -> None:
         """Run the watchdog in 15 seconds, once: a Venus that comes back
         reports its connection and its control mode within moments of each
@@ -844,15 +952,20 @@ class VenusController:
 
     async def _watchdog(self, force: bool, delay: int = 0) -> None:
         if delay:
-            import asyncio
-
             await asyncio.sleep(delay)
+        async with self._lock:
+            if not self._stopped:
+                await self._watchdog_locked(force)
+
+    async def _watchdog_locked(self, force: bool) -> None:
         rs = self.hass.states.get(self._cfg(CONF_RS485))
         if rs is None or rs.state not in ("on", "off"):
             return  # Modbus connection down: a write would not arrive anyway
         if not force and self._last_master_run and (dt_util.utcnow() - self._last_master_run).total_seconds() < 10:
             return  # the master just wrote; helpers and registers may still differ
         expected = self.state.expected_mode()
+        if self.settings.manual_override and self._command is None and expected == MODE_STANDBY:
+            return  # the switch handed the Venus over: whatever it does was set by hand
         cap = max(self.discharge_min_w, min(self.params().discharge_limit_w, int(self.settings.discharge_cap_w // 100) * 100))
         last_charge = self.state.last_charge_power
         last_discharge = min(self.state.last_discharge_power, cap)
@@ -863,6 +976,9 @@ class VenusController:
         discharge_mismatch = last_discharge > 0 and dc is not None and int(dc) != last_discharge
         sel = self.hass.states.get(self._cfg(CONF_FORCE_MODE))
         select_mismatch = expected in (MODE_CHARGE, MODE_DISCHARGE) and (sel is None or sel.state != expected)
+        if self._command == MODE_STANDBY and expected == MODE_STANDBY and not self._standby_seen:
+            # the standby was lost on the way: the Venus still runs on the old command
+            select_mismatch = sel is not None and sel.state in (MODE_CHARGE, MODE_DISCHARGE)
         status_mismatch = False
         if expected in (MODE_CHARGE, MODE_DISCHARGE) and self.settings.manual_override:
             st = self.hass.states.get(self._cfg(CONF_VENUS_STATE))
@@ -876,8 +992,6 @@ class VenusController:
             return
         if rs485_lost:
             await self._call("switch", "turn_on", {"entity_id": self._cfg(CONF_RS485)})
-            import asyncio
-
             await asyncio.sleep(5)
         if expected == MODE_CHARGE:
             await self._write(MODE_CHARGE, last_charge)
@@ -899,6 +1013,11 @@ class VenusController:
         await self._cap_guard()
 
     async def _cap_guard(self) -> None:
+        async with self._lock:
+            if not self._stopped:
+                await self._cap_guard_locked()
+
+    async def _cap_guard_locked(self) -> None:
         cap = max(self.discharge_min_w, min(self.params().discharge_limit_w, int(self.settings.discharge_cap_w // 100) * 100))
         reg = self._reg(CONF_DISCHARGE_POWER)
         helper = self.state.last_discharge_power

@@ -161,7 +161,7 @@ All power values are in watts. "Surplus" always means PV production minus house 
 - *What it does not do:* the automatic control ignores it. It always discharges down to 12 % when the house needs it, and this value has no effect on charging.
 
 **Manual override** (switch).
-- *What it does:* on, the controller pauses and sends nothing; the Venus stays in whatever state you set by hand or with the buttons. Off, the controller takes over at the next decision.
+- *What it does:* on, the controller pauses and sends nothing; the Venus stays in whatever state you set by hand or with the buttons. Switched on here, it hands the Venus over to you as it is: the watchdog no longer restores the last command or the control mode either. A command given with one of the buttons is still restored. Off, the controller takes over at the next decision.
 - *Why it is there:* without it the controller would overwrite anything you do by hand at its next decision.
 
 **Charge only** (switch) – off by default.
@@ -170,7 +170,7 @@ All power values are in watts. "Surplus" always means PV production minus house 
 - *What it does not do:* it does not switch itself off. Until you turn it off again the Venus only fills up, so it is a switch for an automation or for a few hours, not a setting to forget. The manual buttons are not affected: *Manual discharge* still discharges.
 
 **Dry run** (switch) – on for new entries.
-- *What it does:* the controller decides as usual and writes every command it would send to the logbook, but does not touch the Venus. The sensor *Dry-run commands* counts them.
+- *What it does:* the controller decides as usual and writes every command it would send to the logbook, but does not touch the Venus. The sensor *Dry-run commands* counts them. If the Venus is running on a command of the controller at the moment you switch it on, that command is ended with one last standby, because nothing would end it later.
 - *Why it is there:* so that you can check for a few days that the entities and signs are right before the integration controls a battery. Switch it off when the decisions look right.
 
 **Buttons.**
@@ -378,9 +378,8 @@ Leave **dry run** on for a day or two. The logbook (filter "Venus Surplus") show
 
 ## Removal
 
-1. Switch **dry run** on or put the Venus into standby yourself first if a command is running: the integration sends no final command when it is removed.
-2. **Settings → Devices & services → Marstek Venus Surplus Control**, open the entry's menu (⋮) and choose **Delete**. The entities, their history, the device and the persisted controller state go with the entry.
-3. Remove the integration itself in the **Marketplace** (or HACS; it was added from a link), then restart Home Assistant. With a manual installation, delete `custom_components/venus_surplus` instead. The Marstek Venus Modbus integration is not affected.
+1. **Settings → Devices & services → Marstek Venus Surplus Control**, open the entry's menu (⋮) and choose **Delete**. The entities, their history, the device and the persisted controller state go with the entry. If the Venus is running on a command of the controller, it is put into standby first; the same happens when you disable the entry. A state you set yourself with the manual override switched on is left as it is.
+2. Remove the integration itself in the **Marketplace** (or HACS; it was added from a link), then restart Home Assistant. With a manual installation, delete `custom_components/venus_surplus` instead. The Marstek Venus Modbus integration is not affected.
 
 ## Troubleshooting
 

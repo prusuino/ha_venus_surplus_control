@@ -144,6 +144,6 @@ async def test_removing_the_entry_removes_its_stored_state(hass: HomeAssistant, 
     from custom_components.venus_surplus import async_remove_entry
     entry = MockConfigEntry(domain=DOMAIN, unique_id=f"{DOMAIN}_select.venus_force_mode", title="Venus", data={**REQUIRED})
     entry.add_to_hass(hass)
-    with patch("custom_components.venus_surplus.Store.async_remove") as remove:
+    with patch("custom_components.venus_surplus.controller.Store.async_remove") as remove:
         await async_remove_entry(hass, entry)
     remove.assert_awaited_once()
