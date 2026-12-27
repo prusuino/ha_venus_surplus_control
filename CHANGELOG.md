@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Quality scale: Platinum.** The whole code is typed and checked by mypy in strict mode on every push (the last open rule, `strict-typing`). Nothing changes in what the integration does: control logic, entities, ids and settings are as before.
+
 ## 1.7.2 — 2026-12-22
 
 - **Fixed: *Manual stop* pressed while the controller was just sending a command could leave the Venus charging or discharging with nobody in control.** Commands are now sent strictly one after the other, and a standby that does not arrive is sent again.

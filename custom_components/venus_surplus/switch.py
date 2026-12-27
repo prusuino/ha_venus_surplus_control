@@ -3,6 +3,8 @@ never discharges) and dry run (decide and log, but write nothing to the
 Venus)."""
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -25,8 +27,8 @@ class SettingSwitch(VenusEntity, SwitchEntity):
     def is_on(self) -> bool:
         return bool(getattr(self.controller.settings, self._key))
 
-    async def async_turn_on(self, **kwargs) -> None:
+    async def async_turn_on(self, **kwargs: Any) -> None:
         await self.controller.async_set_setting(self._key, True)
 
-    async def async_turn_off(self, **kwargs) -> None:
+    async def async_turn_off(self, **kwargs: Any) -> None:
         await self.controller.async_set_setting(self._key, False)

@@ -11,7 +11,7 @@ from collections import deque
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from statistics import median
-from typing import Any, Callable
+from typing import Any, Callable, cast
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
@@ -138,7 +138,8 @@ def _stored_command(data: dict[str, Any]) -> str | None:
     earlier version did not store it: outside a dry run it is the remembered
     one."""
     if "command" in data:
-        return data["command"]
+        stored: str | None = data["command"]
+        return stored
     if (data.get("settings") or {}).get("dry_run", True):
         return None
     return engine.state_from_dict(data.get("state")).expected_mode()
@@ -196,7 +197,7 @@ class VenusController:
         self.settings = Settings()
         self.status = Status()
         self.state = engine.State()
-        self._store: Store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self.issues = IssueReporter(hass, entry.entry_id)
         self._samples: deque[tuple[datetime, float, float]] = deque()
         self._unsub: list[Callable[[], None]] = []
@@ -259,7 +260,7 @@ class VenusController:
         Venus, so the limits stop there. Without a usable maximum: no cap."""
         st = self.hass.states.get(self._cfg(key) or "")
         try:
-            value = float(st.attributes.get("max")) if st is not None else 0.0
+            value = float(cast(Any, st.attributes.get("max"))) if st is not None else 0.0
         except (TypeError, ValueError):
             value = 0.0
         return int(value) if value >= 200 else MAX_AC_POWER
@@ -786,7 +787,7 @@ class VenusController:
         self.status.last_command, self.status.last_command_power, self.status.last_command_time = MODE_STANDBY, 0, dt_util.utcnow()
         self._notify()
 
-    async def _execute(self, command: str, power: int, reason: str, values: dict) -> None:
+    async def _execute(self, command: str, power: int, reason: str, values: dict[str, Any]) -> None:
         """Write a command to the Venus: the state (helpers) is already
         updated by the engine; now the registers, power first, then mode."""
         self.status.last_command = command
@@ -817,7 +818,7 @@ class VenusController:
             sel = self.hass.states.get(self._cfg(CONF_FORCE_MODE))
             self._standby_seen = self._standby_seen or (sel is not None and sel.state == MODE_STANDBY)
 
-    async def _call(self, domain: str, service: str, data: dict) -> None:
+    async def _call(self, domain: str, service: str, data: dict[str, Any]) -> None:
         try:
             async with asyncio.timeout(CALL_TIMEOUT_S):
                 await self.hass.services.async_call(domain, service, data, blocking=True)

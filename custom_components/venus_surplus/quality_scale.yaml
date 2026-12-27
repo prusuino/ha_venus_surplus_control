@@ -97,4 +97,6 @@ rules:
   inject-websession:
     status: exempt
     comment: No web requests.
-  strict-typing: todo
+  strict-typing:
+    status: done
+    comment: mypy in strict mode over the whole integration on every push (the Types workflow).

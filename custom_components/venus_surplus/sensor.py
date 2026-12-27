@@ -1,6 +1,9 @@
 """Sensors: what the controller decided and the values behind it."""
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfPower
@@ -53,7 +56,7 @@ class TargetModeSensor(VenusEntity, SensorEntity):
         return self.controller.status.target_mode if self.controller.status.target_mode in TARGET_MODES else "unknown"
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         s = self.controller.status
         return {
             "reason": s.reason,
@@ -90,7 +93,7 @@ class DecisionSensor(VenusEntity, SensorEntity):
         return (self.controller.status.text or "")[:255]
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         return dict(self.controller.status.values)
 
 
@@ -99,7 +102,7 @@ class PowerSensor(VenusEntity, SensorEntity):
     _attr_native_unit_of_measurement = UnitOfPower.WATT
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(self, c: VenusController, key: str, getter) -> None:
+    def __init__(self, c: VenusController, key: str, getter: Callable[[VenusController], float | None]) -> None:
         super().__init__(c, key)
         self._getter = getter
 
@@ -120,7 +123,7 @@ class NightLoadSensor(PowerSensor):
         super().__init__(c, "night_load", lambda c: c.learned_night_load_w)
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         c = self.controller
         return {
             "nights": len(c._night_medians),
@@ -146,7 +149,7 @@ class QualitySensor(VenusEntity, SensorEntity):
         return self.controller.quality_state()
 
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         q = self.controller.quality
         return {
             "mode_changes": q.mode_changes,
@@ -163,7 +166,7 @@ class QualitySensor(VenusEntity, SensorEntity):
 class CounterSensor(VenusEntity, SensorEntity):
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
 
-    def __init__(self, c: VenusController, key: str, getter, enabled_default: bool = True) -> None:
+    def __init__(self, c: VenusController, key: str, getter: Callable[[VenusController], int], enabled_default: bool = True) -> None:
         super().__init__(c, key)
         self._getter = getter
         self._attr_entity_registry_enabled_default = enabled_default

@@ -3,7 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
+try:  # Home Assistant 2026.10 and newer validate with probatio
+    import probatio as vol
+except ImportError:  # pragma: no cover - older Home Assistant
+    import voluptuous as vol  # type: ignore[no-redef]
+
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er, selector
@@ -80,11 +84,11 @@ def _required_schema(defaults: dict[str, Any]) -> vol.Schema:
 def _optional_schema(defaults: dict[str, Any]) -> vol.Schema:
     d = defaults.get
 
-    def opt(key: str, sel: Any) -> tuple:
+    def opt(key: str, sel: Any) -> tuple[Any, Any]:
         v = d(key)
         return (vol.Optional(key, description={"suggested_value": v}) if v is not None else vol.Optional(key)), sel
 
-    schema: dict = {}
+    schema: dict[Any, Any] = {}
     for key, sel in (
         opt(CONF_VENUS_PV, _entity("sensor", multiple=True)),
         opt(CONF_VENUS_CAPACITY, _entity("sensor")),
@@ -198,7 +202,7 @@ class VenusSurplusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # the forms, never written to the entry behind the user's back
         self._found: dict[str, Any] = {}
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None):
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             self._data = _clean(user_input)
@@ -206,7 +210,7 @@ class VenusSurplusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._found = discover_venus(self.hass)
         return self.async_show_form(step_id="user", data_schema=_required_schema({**self._found, **self._data}), errors=errors)
 
-    async def async_step_optional(self, user_input: dict[str, Any] | None = None):
+    async def async_step_optional(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         if user_input is not None:
             data = {**self._data, **_clean(user_input)}
             for key in (CONF_SURPLUS_INVERT, CONF_VENUS_AC_INVERT, CONF_PRIMARY_POWER_INVERT, CONF_PRIMARY_MISSING_ALONE):
@@ -235,13 +239,13 @@ class VenusSurplusOptionsFlow(config_entries.OptionsFlow):
     def _current(self) -> dict[str, Any]:
         return {**self.config_entry.data, **self.config_entry.options}
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None):
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         if user_input is not None:
             self._data = _clean(user_input)
             return await self.async_step_optional()
         return self.async_show_form(step_id="init", data_schema=_required_schema(self._current()))
 
-    async def async_step_optional(self, user_input: dict[str, Any] | None = None):
+    async def async_step_optional(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         if user_input is not None:
             data = {**self._data, **_clean(user_input)}
             for key in (CONF_SURPLUS_INVERT, CONF_VENUS_AC_INVERT, CONF_PRIMARY_POWER_INVERT, CONF_PRIMARY_MISSING_ALONE):

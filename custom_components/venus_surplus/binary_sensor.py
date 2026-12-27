@@ -1,6 +1,8 @@
 """Binary sensors: the states an automation wants to react to."""
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -28,7 +30,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
 
 class FlagSensor(VenusEntity, BinarySensorEntity):
-    def __init__(self, c: VenusController, key: str, getter, device_class: BinarySensorDeviceClass | None = None) -> None:
+    def __init__(self, c: VenusController, key: str, getter: Callable[[VenusController], bool | None], device_class: BinarySensorDeviceClass | None = None) -> None:
         super().__init__(c, key)
         self._getter = getter
         if device_class:

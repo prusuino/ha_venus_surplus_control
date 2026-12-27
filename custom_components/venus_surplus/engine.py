@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
+from typing import Any
 
 
 @dataclass
@@ -240,7 +241,7 @@ class Decision:
     power: int  # W of the command (0 for standby)
     state: State
     text: str
-    values: dict = field(default_factory=dict)
+    values: dict[str, Any] = field(default_factory=dict)
 
 
 def _floor_step(value: float, step: int) -> int:
@@ -773,11 +774,11 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
     return Decision(target_mode, reason, command, power, s, text, values)
 
 
-def state_to_dict(s: State) -> dict:
+def state_to_dict(s: State) -> dict[str, Any]:
     return asdict(s)
 
 
-def state_from_dict(d: dict | None) -> State:
+def state_from_dict(d: dict[str, Any] | None) -> State:
     if not d:
         return State()
     known = {k: v for k, v in d.items() if k in State.__dataclass_fields__}
