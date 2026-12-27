@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.3 — 2026-12-27
 
 - **Quality scale: Platinum.** The whole code is typed and checked by mypy in strict mode on every push (the last open rule, `strict-typing`). Nothing changes in what the integration does: control logic, entities, ids and settings are as before.
 
