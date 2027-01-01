@@ -76,7 +76,7 @@ The two numbers at the top and the buttons are under **Controls** on the device 
 
 Two sensors are disabled by default on a new installation, because few people need them: *Watchdog restores* and *Learned night load*. Enable them under **Settings → Devices & services → Marstek Venus Surplus Control → the device → Entities**; the controller counts and learns either way, so they show the right value from the first moment. An installation that already has them keeps them enabled.
 
-Every command of the controller also fires the event `venus_surplus_command` with `command`, `power`, `reason` and `dry_run`; so does the standby at the end of a discharge to the target SoC (reason `target_soc_reached`).
+Every command of the controller also fires the event `venus_surplus_command` with `command`, `power`, `reason` and `dry_run`; so does the standby at the end of a discharge to the target SoC (reason `target_soc_reached`), and a discharge power taken back between two decisions because a load switched off (reason `early_cut`).
 
 ## Dashboard card
 
@@ -134,6 +134,7 @@ The values to tune are on the device page under **Configuration**; **Configure**
 | You want | Change |
 |---|---|
 | the Venus to start charging on a smaller surplus | lower **Charge from surplus of** (default 400 W) and the **Charging buffer** (default 200 W). Charging starts when the surplus minus the buffer reaches the first value |
+| less export when a load switches off | nothing: the moment the surplus sensor shows that the Venus delivers 300 W or more beyond what the house needs, the discharge power is taken back, without waiting for the next decision |
 | it to react faster | set **Reaction** to *Fast*, and shorten the decision interval under Configure (default 30 s). Large loads (400 W and more that nobody covers) are served within two ticks on every setting except *Base load* |
 | the Venus to leave loads that switch on and off alone | nothing for the quick ones: **Detect switching loads** (on by default) finds a load that switches faster than the Venus can follow and keeps it on the steady part of the demand meanwhile. To leave every load that comes and goes alone, set **Reaction** to *Base load*: it then discharges only for what the house has needed all through the last 5 minutes, and still charges on every surplus |
 | the Venus to charge although the first battery is not full | lower **Venus charges from first battery SoC** (default 85 %); 0 means the Venus never waits |

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **New: the discharge power is taken back at once when a load switches off.** Until now the Venus went on delivering until the next decision, up to half a minute at the default interval, and that power went to the grid. The controller now watches the surplus sensor between the decisions: the moment the Venus delivers at least 300 W more than the house needs, the discharge power goes down to the demand (never below the minimum command; whether to stop is still decided at the next tick). Only a Venus that has arrived at its command is judged, and not within 10 seconds of a command, so that a reading on its way does not cause a cut. Going up stays with the decisions, as before. In the logbook and in the event `venus_surplus_command` the reason reads `early_cut`. Such a cut counts for *Detect switching loads* as well.
+
 ## 1.8.0 — 2027-01-01
 
 - **New: a load that switches on and off no longer makes the Venus export.** An oven or a hob that holds its temperature draws 2 kW for a few seconds, twice a minute. The Venus followed each burst, but its power arrived when the element was off again and went to the grid; on *Fast* with a short decision interval that added up to kilowatt-hours in an evening. The controller now recognises this (the Venus delivers at least 300 W more than the house needs, twice within 5 minutes) and discharges only for the steady part of the demand until the house has been steady for 5 minutes. The *Last decision* says so, with the new attributes `switching_load` and `switching_load_swings`. Nothing changes for loads that stay on, for charging, or on the reaction *Base load*.

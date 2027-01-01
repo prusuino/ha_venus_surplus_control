@@ -83,6 +83,15 @@ class Params:
     swing_overshoot_w: float = 300
     swing_events: int = 2
     swing_window_s: float = 300
+    # Between two decisions: a load switches off and the Venus exports until
+    # the next tick, up to half a minute. The controller therefore takes the
+    # discharge power back the moment the meter shows it (early_cut below),
+    # under the same condition as a swing above. Only a Venus that delivers
+    # what it was told is judged: while it is still on its way to a new
+    # command, the meter and its own reading do not belong together.
+    early_cut_settled_w: float = 150
+    early_cut_settled_share: float = 0.15
+    early_cut_min_step_w: int = 100
 
     # fixed rule constants
     noise_venus_ac_w: float = 40
@@ -275,6 +284,36 @@ def _floor_step(value: float, step: int) -> int:
 def _ticks(seconds: float, tick_seconds: int) -> int:
     """A wait in seconds as a number of ticks, at least two."""
     return max(2, -(-int(seconds) // max(1, int(tick_seconds))))
+
+
+def early_cut(surplus_instant: float | None, venus_ac: float | None, last_discharge: int, p: Params) -> int | None:
+    """The discharge power to go down to at once, between two ticks, or None
+    when there is nothing to take back. The Venus delivers clearly more than
+    the house needs: it goes down to the demand less the export guard, never
+    below the minimum command (whether to stop is for the next tick)."""
+    mn = p.discharge_min_w
+    if surplus_instant is None or venus_ac is None or last_discharge < mn or last_discharge <= 0:
+        return None
+    if abs(venus_ac - last_discharge) > max(p.early_cut_settled_w, p.early_cut_settled_share * last_discharge):
+        return None
+    house_need = max(0.0, -(surplus_instant - venus_ac))
+    if venus_ac - house_need < p.swing_overshoot_w:
+        return None
+    guard = min(p.discharge_export_guard_w, max(p.discharge_export_guard_min_w, p.discharge_export_guard_share * house_need))
+    target = min(p.discharge_limit_w, max(mn, _floor_step(house_need - guard, p.discharge_step_w)))
+    return target if target <= last_discharge - p.early_cut_min_step_w else None
+
+
+def note_swing(s: State) -> State:
+    """An early cut is a swing as well: it is counted here, as the next tick
+    no longer sees the Venus deliver too much."""
+    s = replace(s)
+    if not s.swing_over:
+        s.swing_count = min(10, s.swing_count + 1)
+        if s.swing_count == 1:
+            s.swing_age = 0
+    s.swing_over = True
+    return s
 
 
 def current_mode(state_text: str | None) -> str:

@@ -117,6 +117,9 @@ STEADY_IGNORE_MIN_SAMPLES = 5
 # the demand and its peak over that time tell a load that switches on and
 # off from one that stays (engine.Params.detect_switching).
 STEADY_WINDOW = timedelta(minutes=5)
+# After a discharge command the Venus needs some seconds to follow, and its
+# reading and the meter arrive a moment apart: no early cut in that time.
+EARLY_CUT_SETTLE = timedelta(seconds=10)
 
 
 # Readings of the first battery missing for this long: with the option set,
@@ -241,6 +244,8 @@ class VenusController:
         self._command: str | None = None
         self._standby_seen = True  # the force mode has shown the standby that was sent last
         self._surplus_silent = False
+        self._discharge_written: datetime | None = None  # when the discharge power was last written
+        self._early_cut_queued = False
         self.silence = SilenceWatch()  # when the surplus sensor has been silent for too long, see silence.py
 
     # ------------------------------------------------------------------ config
@@ -385,6 +390,7 @@ class VenusController:
             self._unsub.append(async_track_state_change_event(self.hass, [self._cfg(CONF_CONNECTION)], self._connection_changed))
         self._unsub.append(async_track_state_change_event(self.hass, [self._cfg(CONF_DISCHARGE_POWER)], self._discharge_register_changed))
         self._unsub.append(async_track_state_change_event(self.hass, [self._cfg(CONF_FORCE_MODE)], self._force_mode_changed))
+        self._unsub.append(async_track_state_change_event(self.hass, [self._cfg(CONF_SURPLUS)], self._surplus_changed))
         # The control mode is already off (switched off in the app, or the Venus
         # restarted while this integration was not running): no change will be
         # reported, so the watchdog is asked to look now.
@@ -624,21 +630,25 @@ class VenusController:
             return 0.0
         return max(0.0, (t - dt_util.utcnow()).total_seconds() / 3600)
 
-    def _sample(self, now: datetime) -> tuple[float | None, float | None, float | None, float | None]:
-        """Take the sample of this tick and return (mean, mean without Venus,
-        instant, the least the house needed in the window as a surplus
-        without Venus). For the last one the lowest readings of the demand
-        are left out, see STEADY_IGNORE_SHARE."""
+    def _surplus_now(self) -> float | None:
         surplus = self._num(CONF_SURPLUS, CONF_SURPLUS_INVERT)
         if surplus is not None and self._cfg(CONF_SURPLUS_INVERT):
             # A grid meter shows what is left after the first battery: while
             # that one covers the house the meter stands at zero, and while it
             # absorbs the sun there is no export. Its own flow is taken out, as
-            # the Venus' is below, so that the value says what the house needs
-            # beyond the sun, whichever battery is working on it.
+            # the Venus' is in the sample, so that the value says what the house
+            # needs beyond the sun, whichever battery is working on it.
             primary = self._num(CONF_PRIMARY_POWER, CONF_PRIMARY_POWER_INVERT)
             if primary is not None:
                 surplus -= primary
+        return surplus
+
+    def _sample(self, now: datetime) -> tuple[float | None, float | None, float | None, float | None]:
+        """Take the sample of this tick and return (mean, mean without Venus,
+        instant, the least the house needed in the window as a surplus
+        without Venus). For the last one the lowest readings of the demand
+        are left out, see STEADY_IGNORE_SHARE."""
+        surplus = self._surplus_now()
         self._surplus_silent = self._watch_surplus(now)
         if self._surplus_silent:
             surplus = None  # a frozen value is no reading
@@ -836,6 +846,7 @@ class VenusController:
             await self._call("number", "set_value", {"entity_id": self._cfg(CONF_CHARGE_POWER), "value": power})
             await self._call("select", "select_option", {"entity_id": self._cfg(CONF_FORCE_MODE), "option": MODE_CHARGE})
         elif command == MODE_DISCHARGE:
+            self._discharge_written = dt_util.utcnow()
             await self._call("number", "set_value", {"entity_id": self._cfg(CONF_DISCHARGE_POWER), "value": power})
             await self._call("select", "select_option", {"entity_id": self._cfg(CONF_FORCE_MODE), "option": MODE_DISCHARGE})
         else:
@@ -1031,6 +1042,46 @@ class VenusController:
         self._notify()
 
     # ------------------------------------------------------------------ cap guard
+    # ------------------------------------------------------------------ early cut
+    def _early_cut_power(self) -> int | None:
+        """The power to go down to now, or None: only while the Venus runs on
+        a discharge command of this controller that has had time to arrive."""
+        if self._stopped or self._command != MODE_DISCHARGE or self.settings.manual_override or self.settings.dry_run or self._surplus_silent:
+            return None
+        if self._discharge_written is not None and dt_util.utcnow() - self._discharge_written < EARLY_CUT_SETTLE:
+            return None
+        if not self.venus_connected:
+            return None
+        return engine.early_cut(self._surplus_now(), self._num(CONF_VENUS_AC, CONF_VENUS_AC_INVERT), self.state.last_discharge_power, self.params())
+
+    @callback
+    def _surplus_changed(self, event: Event[EventStateChangedData]) -> None:
+        """The meter has a new value. A Venus that delivers clearly more than
+        the house needs is taken back now, not at the next tick."""
+        if self._early_cut_queued or self._early_cut_power() is None:
+            return
+        self._early_cut_queued = True
+        self.hass.async_create_task(self._early_cut())
+
+    async def _early_cut(self) -> None:
+        try:
+            async with self._lock:
+                power = self._early_cut_power()  # the tick may have decided in the meantime
+                if power is None:
+                    return
+                before = self.state.last_discharge_power
+                self.state = engine.note_swing(self.state)
+                self.state.last_discharge_power = power
+                self._discharge_written = dt_util.utcnow()
+                self.status.last_command, self.status.last_command_power, self.status.last_command_time = MODE_DISCHARGE, power, self._discharge_written
+                await self._call("number", "set_value", {"entity_id": self._cfg(CONF_DISCHARGE_POWER), "value": power})
+                await self._log(f"-> DISCHARGE {power}W | reason=early_cut | was {before}W, the house needs less")
+                self.hass.bus.async_fire(EVENT_COMMAND, {"entry_id": self.entry.entry_id, "command": MODE_DISCHARGE, "power": power, "reason": "early_cut", "dry_run": False})
+                await self._save()
+                self._notify()
+        finally:
+            self._early_cut_queued = False
+
     @callback
     def _discharge_register_changed(self, event: Event[EventStateChangedData]) -> None:
         self.hass.async_create_task(self._cap_guard())
