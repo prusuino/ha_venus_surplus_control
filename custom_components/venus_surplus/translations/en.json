@@ -237,6 +237,9 @@
       "charge_only": {
         "name": "Charge only"
       },
+      "detect_switching_loads": {
+        "name": "Detect switching loads"
+      },
       "dry_run": {
         "name": "Dry run"
       }

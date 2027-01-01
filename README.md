@@ -54,6 +54,7 @@ This is the control logic that has run on my Venus A next to an inverter-coupled
 | `binary_sensor.<name>_charging`, `…_discharging`, `…_venus_first`, `…_parallel_charging_allowed`, `…_cross_charging_block`, `…_discharging_to_target_soc` | states for your automations |
 | `switch.<name>_manual_override` | pauses the controller |
 | `switch.<name>_charge_only` | the Venus never discharges while it is on; charging goes on as usual |
+| `switch.<name>_detect_switching_loads` | on by default: while a load switches on and off faster than the Venus can follow, it discharges for the steady part of the demand only |
 | `switch.<name>_dry_run` | decide and log only |
 | number **Maximum discharge power** | ceiling for the discharge power; its maximum is the device limit or the feed-in limit |
 | number **Minimum discharge power** | smallest discharge command. 0 (default) = automatic, which is 100 W. 100–500 W to set it yourself |
@@ -67,6 +68,7 @@ This is the control logic that has run on my Venus A next to an inverter-coupled
 | select **Reaction** | how quickly the controller follows: *Calm*, *Normal* (default) or *Fast* – the surplus is averaged over 5, 3 or 1 minute, and the discharge power rises by up to 100 or 300 W per tick, or straight to the demand on *Fast*. Fast reacts sooner, but also to clouds and kettles. *Base load* discharges only for the steady part of the demand and leaves loads that switch on and off alone |
 | number **Venus charges from first battery SoC** | first battery SoC from which the Venus charges without the parallel rule (default 85 %). 0 = never wait for the first battery |
 | number **Charge in parallel from daily forecast** | today's forecast (kWh) from which the Venus may charge in parallel early (default 45) |
+| switch **Detect switching loads** | on (default), the Venus stops chasing a load that switches on and off (an oven or a hob holding its temperature) and covers the steady part of the demand until the house is steady again |
 | numbers **First battery capacity**, **Venus capacity (fallback)**, **House base load** | for the remaining-forecast rule |
 | `button.<name>_manual_charge`, `…_manual_discharge`, `…_manual_discharge_to_target_soc`, `…_manual_stop`, `…_back_to_auto` | manual control |
 
@@ -133,7 +135,7 @@ The values to tune are on the device page under **Configuration**; **Configure**
 |---|---|
 | the Venus to start charging on a smaller surplus | lower **Charge from surplus of** (default 400 W) and the **Charging buffer** (default 200 W). Charging starts when the surplus minus the buffer reaches the first value |
 | it to react faster | set **Reaction** to *Fast*, and shorten the decision interval under Configure (default 30 s). Large loads (400 W and more that nobody covers) are served within two ticks on every setting except *Base load* |
-| the Venus to leave loads that switch on and off alone | set **Reaction** to *Base load*: it then discharges only for what the house has needed all through the last 5 minutes, and still charges on every surplus |
+| the Venus to leave loads that switch on and off alone | nothing for the quick ones: **Detect switching loads** (on by default) finds a load that switches faster than the Venus can follow and keeps it on the steady part of the demand meanwhile. To leave every load that comes and goes alone, set **Reaction** to *Base load*: it then discharges only for what the house has needed all through the last 5 minutes, and still charges on every surplus |
 | the Venus to charge although the first battery is not full | lower **Venus charges from first battery SoC** (default 85 %); 0 means the Venus never waits |
 | the Venus to charge in parallel on good days | lower **Charge in parallel from daily forecast** to a value your forecast reaches on such days |
 | less discharge power | lower **Maximum discharge power**, or set a feed-in limit under Configure |
@@ -207,6 +209,12 @@ The four manual buttons switch the manual override on; only *Back to auto* (or t
 - *What it does:* the smallest discharge command. Discharging starts once the house needs roughly this much plus the reserve, and a running discharge at this power stops when the house needs 40 W less than it.
 - *Why it is there:* below the minimum the Venus stands by and the house imports. With 100 W, a house that draws 150 W at night is still served.
 - *When to change:* normally not at all. Raise it if you want the Venus to work only for larger loads, or if you find yours inefficient at 100 W.
+
+**Detect switching loads** (switch) – on by default.
+- *What it does:* it watches for a load that switches on and off faster than the Venus can follow. Such a load is recognised by what it does to the Venus: the Venus delivers at least 300 W more than the house needs, twice within 5 minutes. From then on the Venus discharges only for what the house has needed all through the last 5 minutes, as on the reaction *Base load*, and the *Last decision* reads "A load switches on and off: steady part only". Once 5 minutes have passed and the demand has not jumped by 300 W or more in that time, it follows the demand again as your *Reaction* says.
+- *Why it is there:* an oven or a hob that holds its temperature draws 2 kW for a few seconds, twice a minute. A command to the Venus takes some seconds to arrive, so the power comes when the element is off again and goes to the grid, and it is taken back just as the element returns. On *Fast* with a short decision interval that can add up to kilowatt-hours in an evening.
+- *Example:* the oven is on and the house needs 550 W between the heating bursts and 2700 W during them. After the second burst the Venus stays at about 500 W; the bursts are left to the first battery or the grid. Five minutes after the oven is off, the Venus follows the demand again.
+- *When to change:* switch it off if the Venus should follow every jump of the demand regardless. On the reaction *Base load* it has nothing to do. The attributes `switching_load` and `switching_load_swings` of the *Last decision* sensor show what it has found.
 
 **Export guard (Venus alone)** – 0–50 W in 5 W steps, default 10 W.
 - *What it does:* while the Venus is the only source – no first battery, or one that is empty or at rest – it delivers the house demand minus this value, rounded down to 10 W. What it holds back comes from the grid.

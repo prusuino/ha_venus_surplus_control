@@ -117,6 +117,9 @@
       "charge_only": {
         "default": "mdi:battery-arrow-up"
       },
+      "detect_switching_loads": {
+        "default": "mdi:sine-wave"
+      },
       "dry_run": {
         "default": "mdi:test-tube"
       }

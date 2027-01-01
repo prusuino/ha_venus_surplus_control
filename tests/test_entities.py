@@ -40,6 +40,7 @@ ENTITY_IDS = {
     "discharging_to_target": "binary_sensor.venus_discharging_to_target_soc",
     "manual_override": "switch.venus_manual_override",
     "charge_only": "switch.venus_charge_only",
+    "detect_switching_loads": "switch.venus_detect_switching_loads",
     "dry_run": "switch.venus_dry_run",
     "discharge_cap_w": "number.venus_maximum_discharge_power",
     "target_soc": "number.venus_manual_discharge_target_soc",

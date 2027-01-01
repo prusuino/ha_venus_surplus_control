@@ -237,6 +237,9 @@
       "charge_only": {
         "name": "Charge uniquement"
       },
+      "detect_switching_loads": {
+        "name": "Détecter les charges intermittentes"
+      },
       "dry_run": {
         "name": "Essai à blanc"
       }

@@ -237,6 +237,9 @@
       "charge_only": {
         "name": "Alleen laden"
       },
+      "detect_switching_loads": {
+        "name": "Schakelende lasten herkennen"
+      },
       "dry_run": {
         "name": "Proefdraaien"
       }

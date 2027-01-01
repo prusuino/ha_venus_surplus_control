@@ -43,6 +43,11 @@ class Inputs:
     sun_hours_left: float  # hours until sunset, 0 at night
     primary_reserve_soc: float | None = None  # reserve (minimum SoC) of the first battery, if configured
     surplus_ex_venus_max: float | None = None  # surplus (Venus taken out) at the least the house needed in the window, single low readings left out
+    # The same over the last five minutes, whatever the reaction, and the
+    # surplus at the most the house needed in that time: for loads that
+    # switch on and off (see Params.detect_switching).
+    surplus_ex_venus_steady: float | None = None
+    surplus_ex_venus_peak: float | None = None
 
 
 @dataclass
@@ -64,6 +69,20 @@ class Params:
     has_primary_reserve: bool = False  # a reserve input of the first battery is configured
     base_load_only: bool = False  # discharge only for what the house needed all through the window
     charge_only: bool = False  # the switch "Charge only": never discharge
+    # A load that switches on and off faster than the Venus can follow (an
+    # oven or a hob holding its temperature: 2 kW for a few seconds, twice a
+    # minute). The command arrives when the load is off again, so the Venus
+    # delivers into a house that no longer needs it, and takes the power back
+    # just as the load returns: what it discharges is exported. Delivering
+    # this much more than the house needs counts as one swing; after this
+    # many swings within the window the Venus discharges only for what the
+    # house needed all through the last five minutes, as on "Base load", and
+    # leaves the jumps to the first battery or the grid. It follows the
+    # demand again once the window is over and the house has been steady.
+    detect_switching: bool = True
+    swing_overshoot_w: float = 300
+    swing_events: int = 2
+    swing_window_s: float = 300
 
     # fixed rule constants
     noise_venus_ac_w: float = 40
@@ -224,6 +243,11 @@ class State:
     last_primary_reserve: float | None = None
     rest_latched: bool = False
     proj_latched: bool = False
+    swing_over: bool = False  # the Venus delivered clearly more than the house needed at the last tick
+    swing_count: int = 0  # times that has begun within the window
+    swing_age: int = 0  # ticks since the first of them
+    swing_latched: bool = False  # a switching load was found: the steady part of the demand only
+    swing_hold: int = 0  # ticks since then
 
     def expected_mode(self) -> str:
         if self.last_charge_power > 0:
@@ -327,7 +351,35 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
     steady_need = house_need
     if p.base_load_only and i.surplus_ex_venus_max is not None:
         steady_need = min(house_need, max(0.0, -i.surplus_ex_venus_max))
-    fast_now = not p.base_load_only and house_need >= p.fast_start_w and (mode == "discharge" or grid_import >= p.fast_start_w)
+    # A load that switches on and off, found by what it does to the Venus:
+    # see Params.detect_switching.
+    swing_window = _ticks(p.swing_window_s, p.tick_seconds)
+    overshoot = mode == "discharge" and s.last_discharge_power >= p.discharge_min_w and ms_export - house_need >= p.swing_overshoot_w
+    if s.swing_count:
+        s.swing_age = min(100000, s.swing_age + 1)
+        if s.swing_age > swing_window and not s.swing_latched:
+            s.swing_count = s.swing_age = 0
+    if overshoot and not s.swing_over:
+        s.swing_count = min(10, s.swing_count + 1)
+        if s.swing_count == 1:
+            s.swing_age = 0
+    s.swing_over = overshoot
+    if not p.detect_switching or p.base_load_only or i.surplus_ex_venus_steady is None:
+        s.swing_latched = False
+    elif not s.swing_latched:
+        if s.swing_count >= p.swing_events:
+            s.swing_latched, s.swing_hold = True, 0
+    else:
+        s.swing_hold = min(100000, s.swing_hold + 1)
+        peak = i.surplus_ex_venus_peak if i.surplus_ex_venus_peak is not None else i.surplus_ex_venus_steady
+        steady_again = i.surplus_ex_venus_steady - peak < p.swing_overshoot_w
+        if s.swing_hold >= swing_window and steady_again:
+            s.swing_latched = False
+            s.swing_count = s.swing_age = s.swing_hold = 0
+    if s.swing_latched and i.surplus_ex_venus_steady is not None:
+        steady_need = min(house_need, max(0.0, -i.surplus_ex_venus_steady))
+    steady_only = p.base_load_only or s.swing_latched
+    fast_now = not steady_only and house_need >= p.fast_start_w and (mode == "discharge" or grid_import >= p.fast_start_w)
     s.fast_count = min(10, s.fast_count + 1) if fast_now else 0
     fast = s.fast_count >= p.fast_start_confirm_ticks
 
@@ -709,6 +761,8 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
         text = f"Charge {charge_cmd} W: headroom {headroom:.0f} W, primary SoC {primary_soc:.0f} %, primary dis {primary_discharge:.0f} W / chg {primary_charge:.0f} W, parallel={charge_allowed_parallel}."
     elif target_mode == "discharge":
         text = f"Discharge {target_discharge} W: house need {house_need:.0f} W, surplus {pv_corr:.0f} W, Venus SoC {ms_soc:.1f} %."
+        if s.swing_latched:
+            text += f" A load switches on and off: steady part only ({steady_need:.0f} W)."
     else:
         text = f"Stop: charge cmd {charge_cmd} W, headroom {headroom:.0f} W, primary SoC {primary_soc:.0f} %, primary dis {primary_discharge:.0f} W / chg {primary_charge:.0f} W, parallel={charge_allowed_parallel}."
 
@@ -718,6 +772,8 @@ def decide(i: Inputs, p: Params, s: State) -> Decision:
         "house_need_w": round(house_need),
         "steady_need_w": round(steady_need),
         "base_load_only": p.base_load_only,
+        "switching_load": s.swing_latched,
+        "switching_load_swings": s.swing_count,
         "charge_only": p.charge_only,
         "headroom_w": round(headroom),
         "charge_reserve_w": round(p.charge_reserve_w),

@@ -113,6 +113,10 @@ NO_DATA_ISSUE_TICKS = 10
 # five readings the window is too young for that.
 STEADY_IGNORE_SHARE = 0.1
 STEADY_IGNORE_MIN_SAMPLES = 5
+# The readings are kept this long whatever the reaction: the steady part of
+# the demand and its peak over that time tell a load that switches on and
+# off from one that stays (engine.Params.detect_switching).
+STEADY_WINDOW = timedelta(minutes=5)
 
 
 # Readings of the first battery missing for this long: with the option set,
@@ -127,6 +131,14 @@ assert NOT_RESPONDING_ISSUE_TICKS >= FOLLOW_TICKS
 # A service call that takes longer is given up. The commands wait for each
 # other, so one that never returns must not keep Manual stop waiting.
 CALL_TIMEOUT_S = 30
+
+
+def _least_demand(ex: list[float]) -> float:
+    """The surplus at the least the house needed among these readings, the
+    lowest readings of the demand left out (see STEADY_IGNORE_SHARE)."""
+    ordered = sorted(ex, reverse=True)
+    skip = min(len(ordered) - 1, max(1, round(len(ordered) * STEADY_IGNORE_SHARE))) if len(ordered) >= STEADY_IGNORE_MIN_SAMPLES else 0
+    return ordered[skip]
 
 
 def signal_update(entry_id: str) -> str:
@@ -165,6 +177,7 @@ class Settings:
     discharge_target_active: bool = False
     manual_override: bool = False
     charge_only: bool = False  # never discharge; charging goes on
+    detect_switching_loads: bool = True  # steady part of the demand only while a load switches on and off
     dry_run: bool = True  # new entries start in dry run
 
 
@@ -310,6 +323,7 @@ class VenusController:
             discharge_up_step_w=REACTION_DISCHARGE_UP_W.get(self.settings.reaction, REACTION_DISCHARGE_UP_W[DEFAULT_REACTION]),
             base_load_only=self.settings.reaction == REACTION_BASE_LOAD,
             charge_only=bool(self.settings.charge_only),
+            detect_switching=bool(self.settings.detect_switching_loads),
             feed_in_limit_w=self.feed_in_limit_w,
             first_forecast_kwh=float(self.settings.first_forecast_kwh),
             primary_capacity_kwh=float(self.settings.primary_capacity_kwh),
@@ -436,6 +450,7 @@ class VenusController:
                     "discharge_target_active": self.settings.discharge_target_active,
                     "manual_override": self.settings.manual_override,
                     "charge_only": self.settings.charge_only,
+                    "detect_switching_loads": self.settings.detect_switching_loads,
                     "dry_run": self.settings.dry_run,
                 },
                 "command": self._command,
@@ -632,19 +647,27 @@ class VenusController:
         if surplus is not None:
             ms_c = ms if ms is not None and abs(ms) > 40 else 0.0
             self._samples.append((now, surplus, surplus - ms_c))
-        cutoff = now - timedelta(minutes=REACTION_MINUTES.get(self.settings.reaction, REACTION_MINUTES[DEFAULT_REACTION]))
-        while self._samples and self._samples[0][0] < cutoff:
+        reaction = timedelta(minutes=REACTION_MINUTES.get(self.settings.reaction, REACTION_MINUTES[DEFAULT_REACTION]))
+        while self._samples and self._samples[0][0] < now - max(reaction, STEADY_WINDOW):
             self._samples.popleft()
-        if not self._samples:
+        window = [s for s in self._samples if s[0] >= now - reaction]
+        if not window:
             return None, None, surplus, None
-        mean = sum(s[1] for s in self._samples) / len(self._samples)
-        mean_ex = sum(s[2] for s in self._samples) / len(self._samples)
-        ex = sorted((s[2] for s in self._samples), reverse=True)
-        skip = min(len(ex) - 1, max(1, round(len(ex) * STEADY_IGNORE_SHARE))) if len(ex) >= STEADY_IGNORE_MIN_SAMPLES else 0
-        return round(mean), round(mean_ex), surplus, ex[skip]
+        mean = sum(s[1] for s in window) / len(window)
+        mean_ex = sum(s[2] for s in window) / len(window)
+        return round(mean), round(mean_ex), surplus, _least_demand([s[2] for s in window])
+
+    def _steady_window(self, now: datetime) -> tuple[float | None, float | None]:
+        """The surplus without the Venus at the least and at the most the
+        house needed in the last five minutes, from the samples taken."""
+        values = [s[2] for s in self._samples if s[0] >= now - STEADY_WINDOW]
+        if not values:
+            return None, None
+        return _least_demand(values), min(values)
 
     def inputs(self, now: datetime) -> engine.Inputs:
         mean, mean_ex, instant, max_ex = self._sample(now)
+        steady_ex, peak_ex = self._steady_window(now)
         self.status.surplus_mean = mean
         self.status.surplus_ex_venus_mean = mean_ex
         factor = float(self._cfg(CONF_FORECAST_FACTOR, DEFAULT_FORECAST_FACTOR))
@@ -654,6 +677,8 @@ class VenusController:
             surplus_instant=instant,
             surplus_ex_venus_mean=mean_ex,
             surplus_ex_venus_max=max_ex,
+            surplus_ex_venus_steady=steady_ex,
+            surplus_ex_venus_peak=peak_ex,
             venus_soc=self._num(CONF_VENUS_SOC) if connected else None,
             venus_ac=self._num(CONF_VENUS_AC, CONF_VENUS_AC_INVERT) if connected else None,
             venus_pv=self._venus_pv() if connected else 0.0,

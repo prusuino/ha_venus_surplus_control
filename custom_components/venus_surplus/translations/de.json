@@ -237,6 +237,9 @@
       "charge_only": {
         "name": "Nur laden"
       },
+      "detect_switching_loads": {
+        "name": "Taktende Lasten erkennen"
+      },
       "dry_run": {
         "name": "Trockenlauf"
       }

@@ -237,6 +237,9 @@
       "charge_only": {
         "name": "Solo cargar"
       },
+      "detect_switching_loads": {
+        "name": "Detectar cargas intermitentes"
+      },
       "dry_run": {
         "name": "Modo de prueba"
       }

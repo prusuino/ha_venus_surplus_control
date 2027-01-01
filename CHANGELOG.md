@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **New: a load that switches on and off no longer makes the Venus export.** An oven or a hob that holds its temperature draws 2 kW for a few seconds, twice a minute. The Venus followed each burst, but its power arrived when the element was off again and went to the grid; on *Fast* with a short decision interval that added up to kilowatt-hours in an evening. The controller now recognises this (the Venus delivers at least 300 W more than the house needs, twice within 5 minutes) and discharges only for the steady part of the demand until the house has been steady for 5 minutes. The *Last decision* says so, with the new attributes `switching_load` and `switching_load_swings`. Nothing changes for loads that stay on, for charging, or on the reaction *Base load*.
+- **New switch *Detect switching loads*** (under Configuration, on by default) to switch this off if the Venus should follow every jump of the demand. Reported by VIMVa ([#9](https://github.com/prusuino/ha_venus_surplus_control/issues/9)).
+
 ## 1.7.3 — 2026-12-27
 
 - **Quality scale: Platinum.** The whole code is typed and checked by mypy in strict mode on every push (the last open rule, `strict-typing`). Nothing changes in what the integration does: control logic, entities, ids and settings are as before.
